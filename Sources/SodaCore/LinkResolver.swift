@@ -10,11 +10,13 @@ public enum LinkTarget: Sendable, Equatable {
 }
 
 public enum LinkResolver {
-    public static func resolve(_ url: URL, documentURL: URL) -> LinkTarget {
+    public static func resolve(_ url: URL, documentURL: URL, vaultFiles: [URL] = []) -> LinkTarget {
         if let scheme = url.scheme?.lowercased() {
             switch scheme {
             case "http", "https", "mailto":
                 return .external(url)
+            case WikiLinkParser.scheme:
+                return resolveWikiLink(url, documentURL: documentURL, vaultFiles: vaultFiles)
             case "file":
                 guard let components = URLComponents(url: url, resolvingAgainstBaseURL: true) else {
                     return .unsupported
@@ -51,6 +53,37 @@ public enum LinkResolver {
             return match.id
         }
         return outline.first(where: { normalizeAnchor($0.title) == target })?.id
+    }
+
+    private static func resolveWikiLink(
+        _ url: URL,
+        documentURL: URL,
+        vaultFiles: [URL]
+    ) -> LinkTarget {
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+            return .unsupported
+        }
+        let target = components.queryItems?.first { $0.name == "t" }?.value?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let rawAnchor = components.queryItems?.first { $0.name == "a" }?.value?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let anchor = (rawAnchor?.isEmpty == false) ? rawAnchor : nil
+
+        if target.isEmpty {
+            return anchor.map(LinkTarget.anchor) ?? .unsupported
+        }
+        guard let resolved = WikiLinkResolver.resolve(
+            target: target,
+            documentURL: documentURL,
+            vaultFiles: vaultFiles
+        ) else {
+            return .unsupported
+        }
+        let fileURL = URL(fileURLWithPath: resolved.standardizedFileURL.path, isDirectory: false)
+        if FolderScanner.isMarkdownFile(fileURL) {
+            return .markdownFile(fileURL, anchor: anchor)
+        }
+        return .otherFile(fileURL)
     }
 
     private static func classify(path: String, baseDir: URL?, fragment: String?) -> LinkTarget {

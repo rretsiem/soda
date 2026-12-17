@@ -22,8 +22,10 @@ struct ReadingPane: View {
     @State private var anchoredBlockID: String?
     @State private var lastObservedFile: URL?
     @State private var pillChange: ChangeSet?
+    @State private var pillDismissDeferred = false
     @State private var highlightChange: ChangeSet?
     @State private var isNearBottom = true
+    @State private var summarizer = ChangeSummarizer()
 
     private struct FindSnapshot: Equatable {
         let query: String
@@ -142,7 +144,11 @@ struct ReadingPane: View {
                             onDismiss: {
                                 dismissPill(token: change.token)
                             }
-                        )
+                        ) {
+                            if summarizer.isAvailable && !change.changedIDs.isEmpty {
+                                summarizeButton(for: change)
+                            }
+                        }
                         .padding(.top, 12)
                         .transition(reduceMotion ? .identity : .opacity.combined(with: .move(edge: .top)))
                     }
@@ -180,7 +186,9 @@ struct ReadingPane: View {
             lastObservedFile = newFile
             anchoredBlockID = nil
             pillChange = nil
+            pillDismissDeferred = false
             highlightChange = nil
+            summarizer.reset()
             model.autoFollow.pausedByUser = false
             scrollWithoutAnimation {
                 scrollPosition = ScrollPosition(idType: String.self)
@@ -188,6 +196,8 @@ struct ReadingPane: View {
             }
         }
         .onChange(of: model.session.lastChange) { _, change in
+            summarizer.reset()
+            pillDismissDeferred = false
             highlightChange = change
             withAnimation(Animation.easeOut(duration: 0.2).unlessReduced(reduceMotion)) {
                 pillChange = change
@@ -235,7 +245,20 @@ struct ReadingPane: View {
                   model.session.parsed.blocks == blocks else { return }
             model.find.applyMatches(matches)
         }
+        .onChange(of: summarizer.showPopover) { _, isPresented in
+            if !isPresented, pillDismissDeferred, let token = pillChange?.token {
+                dismissPill(token: token)
+            }
+        }
         .onChange(of: model.session.parsed) { oldParsed, newParsed in
+            if let anchor = model.pendingAnchor,
+               let headingID = LinkResolver.headingID(forAnchor: anchor, in: newParsed.outline) {
+                model.pendingAnchor = nil
+                lastObservedFile = model.session.currentFile
+                anchoredBlockID = headingID
+                scrollTo(headingID, anchor: .top)
+                return
+            }
 
             let currentFile = model.session.currentFile
             guard currentFile != nil, currentFile == lastObservedFile else {
@@ -295,9 +318,75 @@ struct ReadingPane: View {
 
     private func dismissPill(token: UUID) {
         guard pillChange?.token == token else { return }
+        if summarizer.showPopover {
+            pillDismissDeferred = true
+            return
+        }
+        pillDismissDeferred = false
         withAnimation(Animation.easeOut(duration: 0.2).unlessReduced(reduceMotion)) {
             pillChange = nil
         }
+    }
+
+    @ViewBuilder
+    private func summarizeButton(for change: ChangeSet) -> some View {
+        Button {
+            if summarizer.showPopover {
+                summarizer.showPopover = false
+            } else {
+                summarizer.showPopover = true
+                if summarizer.summary == nil && !summarizer.isSummarizing {
+                    summarizer.summarize(
+                        change: change,
+                        parsed: model.session.parsed,
+                        rawSource: model.session.rawSource
+                    )
+                }
+            }
+        } label: {
+            Image(systemName: "sparkles")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(palette.accent.color)
+        }
+        .buttonStyle(.plain)
+        .help("Summarize changes")
+        .accessibilityLabel("Summarize changes")
+        .popover(isPresented: $summarizer.showPopover, arrowEdge: .bottom) {
+            summaryPopover
+        }
+    }
+
+    private var summaryPopover: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: "sparkles")
+                    .foregroundStyle(palette.accent.color)
+                    .accessibilityHidden(true)
+                Text("Summary")
+                    .font(.system(size: 12, weight: .semibold))
+            }
+            if summarizer.isSummarizing {
+                HStack(spacing: 8) {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text("Summarizing changes…")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                }
+            } else if let error = summarizer.errorMessage {
+                Text(error)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if let summary = summarizer.summary {
+                Text(summary)
+                    .font(.system(size: 12))
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(12)
+        .frame(width: 280, alignment: .leading)
     }
 
     nonisolated private static func highlightMatches(

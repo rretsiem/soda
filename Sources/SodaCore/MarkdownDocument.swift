@@ -222,6 +222,16 @@ private struct BlockBuilder {
                 childIndex += 1
                 return [.image(id: id, source: src, alt: plainText(of: image))]
             }
+            if !children.isEmpty, children.allSatisfy({ $0 is Markdown.Text }) {
+                let raw = children.compactMap { ($0 as? Markdown.Text)?.string }.joined()
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                let tokens = WikiLinkParser.parseTokens(in: raw)
+                if tokens.count == 1, case .link(let wiki) = tokens[0], wiki.isImageEmbed {
+                    let id = makeBlockID(kind: "img", node: paragraph, parentID: parentID, childIndex: currentIndex)
+                    childIndex += 1
+                    return [.image(id: id, source: wiki.target, alt: wiki.alias ?? "")]
+                }
+            }
             let id = makeBlockID(kind: "p", node: paragraph, parentID: parentID, childIndex: currentIndex)
             childIndex += 1
             return [.paragraph(id: id, content: buildInline(from: paragraph))]
@@ -342,7 +352,15 @@ private struct BlockBuilder {
     ) {
         switch node {
         case let text as Markdown.Text:
-            output.append(makeSegment(text.string, intents: intents, link: link))
+            for token in WikiLinkParser.parseTokens(in: text.string) {
+                switch token {
+                case .text(let chunk):
+                    output.append(makeSegment(chunk, intents: intents, link: link))
+                case .link(let wiki):
+                    let url = link ?? WikiLinkParser.url(for: wiki)
+                    output.append(makeSegment(wiki.displayText, intents: intents, link: url))
+                }
+            }
 
         case is SoftBreak:
             output.append(makeSegment(" ", intents: intents, link: link))

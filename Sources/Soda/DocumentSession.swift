@@ -208,6 +208,10 @@ final class DocumentSession {
     }
 
     private func pickInitialFile(in entries: [FolderEntry]) -> URL? {
+        if let index = entries.first(where: { !$0.isDirectory && $0.name.lowercased() == "index.md" }),
+           isOKFBundleIndex(index.url) {
+            return index.url
+        }
         if let readme = entries.first(where: { !$0.isDirectory && $0.name.lowercased() == "readme.md" }) {
             return readme.url
         }
@@ -220,6 +224,15 @@ final class DocumentSession {
             }
         }
         return nil
+    }
+
+    private func isOKFBundleIndex(_ url: URL) -> Bool {
+        guard let text = try? String(contentsOf: url, encoding: .utf8),
+              let frontmatter = Frontmatter.split(text).frontmatter,
+              let okf = OKFMetadata.parse(from: frontmatter) else {
+            return false
+        }
+        return okf.isBundle
     }
 
     private func loadRecents() {

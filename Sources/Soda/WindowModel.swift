@@ -20,6 +20,7 @@ final class WindowModel {
     var isDropTargeted = false
     var reduceMotion = false
     var scrollTarget: String?
+    var pendingAnchor: String?
 
     func open(_ url: URL) {
         let openedFolder = session.open(OpenTarget.canonical(url))

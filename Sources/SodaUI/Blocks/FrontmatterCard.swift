@@ -24,7 +24,23 @@ public struct FrontmatterCard: View {
         return count == 1 ? "1 field" : "\(count) fields"
     }
 
+    private static let linkAllowedCharacters = CharacterSet.urlPathAllowed.union(CharacterSet(charactersIn: "#?"))
+
+    private var okf: OKFMetadata? { OKFMetadata.parse(from: frontmatter) }
+
     public var body: some View {
+        let metadata = okf
+        if let metadata, let supersededBy = metadata.supersededBy {
+            VStack(alignment: .leading, spacing: 8) {
+                supersededBanner(target: supersededBy)
+                card(okf: metadata)
+            }
+        } else {
+            card(okf: metadata)
+        }
+    }
+
+    private func card(okf: OKFMetadata?) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Button {
                 isExpanded.toggle()
@@ -39,6 +55,9 @@ public struct FrontmatterCard: View {
                         .foregroundStyle(titleValue == nil ? palette.secondaryText.color : palette.text.color)
                         .lineLimit(1)
                         .truncationMode(.tail)
+                    if let okf {
+                        okfBadges(for: okf)
+                    }
                     Spacer(minLength: 8)
                     if titleValue != nil {
                         Text(fieldCountLabel)
@@ -86,5 +105,96 @@ public struct FrontmatterCard: View {
                 )
         )
         .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+
+    @ViewBuilder
+    private func okfBadges(for okf: OKFMetadata) -> some View {
+        if let type = okf.type {
+            pill(type, icon: nil, kind: typeKind(type))
+        }
+        switch okf.trustStatus {
+        case .verified:
+            pill("Verified", icon: "checkmark.seal.fill", kind: .tip)
+        case .staleVerification:
+            pill("Stale verification", icon: "exclamationmark.triangle.fill", kind: .warning)
+        case .generated:
+            pill("Generated", icon: "sparkles", kind: .note)
+        case .unknown:
+            EmptyView()
+        }
+        if okf.isStale() {
+            pill("Stale", icon: "clock.badge.exclamationmark", kind: .caution)
+        }
+    }
+
+    private func typeKind(_ type: String) -> CalloutKind? {
+        switch type.lowercased() {
+        case "concept", "reference": .note
+        case "howto": .tip
+        case "decision": .important
+        case "metric": .warning
+        default: nil
+        }
+    }
+
+    private func pill(_ label: String, icon: String?, kind: CalloutKind?) -> some View {
+        let colors = kind.map { CalloutPalette.colors(for: $0, scheme: reader.scheme) }
+        let foreground = colors?.title.color ?? palette.secondaryText.color
+        let background = colors.map {
+            RGBA(r: $0.rail.r, g: $0.rail.g, b: $0.rail.b, a: $0.tintAlpha)
+                .composited(over: palette.codeBackground).color
+        } ?? palette.background.color
+
+        return HStack(spacing: 4) {
+            if let icon {
+                Image(systemName: icon)
+                    .font(reader.typography.metadataChevronFont(scale: fontScale))
+                    .accessibilityHidden(true)
+            }
+            Text(label)
+                .font(reader.typography.metadataCaptionFont(scale: fontScale))
+                .lineLimit(1)
+        }
+        .foregroundStyle(foreground)
+        .padding(.horizontal, 7)
+        .padding(.vertical, 2)
+        .background(background, in: Capsule())
+        .overlay(Capsule().strokeBorder(palette.border.color, lineWidth: colors == nil ? 1 : 0))
+    }
+
+    private func supersededBanner(target: String) -> some View {
+        let colors = CalloutPalette.colors(for: .warning, scheme: reader.scheme)
+        let tint = RGBA(r: colors.rail.r, g: colors.rail.g, b: colors.rail.b, a: colors.tintAlpha)
+            .composited(over: palette.background)
+        let destination = URL(string: target)
+            ?? target.addingPercentEncoding(withAllowedCharacters: Self.linkAllowedCharacters)
+                .flatMap(URL.init(string:))
+
+        return HStack(spacing: 6) {
+            Image(systemName: "arrow.triangle.branch")
+                .font(reader.typography.metadataChevronFont(scale: fontScale))
+                .foregroundStyle(colors.title.color)
+                .accessibilityHidden(true)
+            Text("Superseded by")
+                .font(reader.typography.metadataFont(scale: fontScale, weight: .medium))
+                .foregroundStyle(colors.title.color)
+            if let destination {
+                Link(target, destination: destination)
+                    .font(reader.typography.metadataFont(scale: fontScale))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            } else {
+                Text(target)
+                    .font(reader.typography.metadataFont(scale: fontScale))
+                    .foregroundStyle(palette.text.color)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(tint.color, in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(colors.rail.color.opacity(0.35), lineWidth: 1))
     }
 }

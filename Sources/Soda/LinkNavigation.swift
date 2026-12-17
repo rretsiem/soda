@@ -12,7 +12,8 @@ extension WindowModel {
             return .discarded
         }
 
-        switch LinkResolver.resolve(url, documentURL: documentURL) {
+        let vaultFiles = Self.flattenFiles(session.folderEntries)
+        switch LinkResolver.resolve(url, documentURL: documentURL, vaultFiles: vaultFiles) {
         case .external:
             return .systemAction
 
@@ -24,24 +25,30 @@ extension WindowModel {
 
         case .directory(let dirURL):
             guard existingFileIsDirectory(dirURL) != nil else { return .handled }
+            pendingAnchor = nil
             open(dirURL)
             return .handled
 
         case .markdownFile(let fileURL, let anchor):
             guard let isDir = existingFileIsDirectory(fileURL) else { return .handled }
             if isDir {
+                pendingAnchor = nil
                 open(fileURL)
                 return .handled
             }
+            if OpenTarget.canonical(fileURL) == session.currentFile {
+                pendingAnchor = nil
+                if let anchor,
+                   let targetID = LinkResolver.headingID(forAnchor: anchor, in: session.parsed.outline) {
+                    scrollTarget = targetID
+                }
+                return .handled
+            }
+            pendingAnchor = anchor
             if isInsideRootFolder(fileURL) {
                 session.selectSidebarFile(fileURL)
             } else {
                 open(fileURL)
-            }
-            if session.loadError == nil,
-               let anchor,
-               let targetID = LinkResolver.headingID(forAnchor: anchor, in: session.parsed.outline) {
-                scrollTarget = targetID
             }
             return .handled
 
@@ -76,5 +83,11 @@ extension WindowModel {
         let filePath = OpenTarget.canonical(fileURL).path
         let prefix = rootPath.hasSuffix("/") ? rootPath : rootPath + "/"
         return filePath.hasPrefix(prefix)
+    }
+
+    private static func flattenFiles(_ entries: [FolderEntry]) -> [URL] {
+        entries.flatMap { entry in
+            entry.isDirectory ? flattenFiles(entry.children ?? []) : [entry.url]
+        }
     }
 }
