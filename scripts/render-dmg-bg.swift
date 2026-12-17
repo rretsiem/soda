@@ -3,7 +3,8 @@ import CoreGraphics
 
 func render(scale: CGFloat, outPath: String) {
     let w: CGFloat = 640
-    let h: CGFloat = 380
+    let h: CGFloat = 440
+    let iconCenterY: CGFloat = h - 170 // matches icon_locations y=170 (top-left origin)
     let cs = CGColorSpace(name: CGColorSpace.sRGB)!
 
     guard let rep = NSBitmapImageRep(
@@ -56,7 +57,7 @@ func render(scale: CGFloat, outPath: String) {
         options: []
     )
 
-    // Soft lemon-butter glow behind Soda icon and cool cobalt glow behind Applications (y=175 from top -> cg y=205).
+    // Soft lemon-butter glow behind Soda icon and cool cobalt glow behind Applications.
     let lemon = CGGradient(
         colorsSpace: cs,
         colors: [color(0xF7E8A4, 0.36).cgColor, color(0xF7E8A4, 0.0).cgColor] as CFArray,
@@ -64,8 +65,8 @@ func render(scale: CGFloat, outPath: String) {
     )!
     cg.drawRadialGradient(
         lemon,
-        startCenter: CGPoint(x: 180, y: 205), startRadius: 0,
-        endCenter: CGPoint(x: 180, y: 205), endRadius: 155,
+        startCenter: CGPoint(x: 180, y: iconCenterY), startRadius: 0,
+        endCenter: CGPoint(x: 180, y: iconCenterY), endRadius: 155,
         options: []
     )
 
@@ -76,8 +77,8 @@ func render(scale: CGFloat, outPath: String) {
     )!
     cg.drawRadialGradient(
         cool,
-        startCenter: CGPoint(x: 460, y: 205), startRadius: 0,
-        endCenter: CGPoint(x: 460, y: 205), endRadius: 165,
+        startCenter: CGPoint(x: 460, y: iconCenterY), startRadius: 0,
+        endCenter: CGPoint(x: 460, y: iconCenterY), endRadius: 165,
         options: []
     )
 
@@ -97,7 +98,7 @@ func render(scale: CGFloat, outPath: String) {
     }
 
     // Center cobalt arrow aligned with icon centers.
-    let ay: CGFloat = 205
+    let ay: CGFloat = iconCenterY
     let ax1: CGFloat = 288
     let ax2: CGFloat = 352
     cg.setStrokeColor(color(0x145EA8, 0.85).cgColor)
@@ -115,8 +116,8 @@ func render(scale: CGFloat, outPath: String) {
     cg.setStrokeColor(color(0x102030, 0.12).cgColor)
     cg.setLineWidth(1.0)
     cg.beginPath()
-    cg.move(to: CGPoint(x: 190, y: 68))
-    cg.addLine(to: CGPoint(x: 450, y: 68))
+    cg.move(to: CGPoint(x: 190, y: 128))
+    cg.addLine(to: CGPoint(x: 450, y: 128))
     cg.strokePath()
 
     let para = NSMutableParagraphStyle()
@@ -128,7 +129,7 @@ func render(scale: CGFloat, outPath: String) {
         .kern: 0.1,
     ]
     ("Drag Soda to Applications to install" as NSString)
-        .draw(in: CGRect(x: 0, y: 36, width: w, height: 22), withAttributes: attrs)
+        .draw(in: CGRect(x: 0, y: 96, width: w, height: 22), withAttributes: attrs)
 
     NSGraphicsContext.restoreGraphicsState()
 
