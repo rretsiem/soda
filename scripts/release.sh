@@ -4,12 +4,14 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT_DIR"
 
-if [ -f "$ROOT_DIR/.env.release" ]; then
-  set -a
-  # shellcheck disable=SC1091
-  . "$ROOT_DIR/.env.release"
-  set +a
-fi
+for env_file in "$ROOT_DIR/.env" "$ROOT_DIR/.env.release"; do
+  if [ -f "$env_file" ]; then
+    set -a
+    # shellcheck disable=SC1090
+    . "$env_file"
+    set +a
+  fi
+done
 
 missing=0
 for var in SODA_SIGN_IDENTITY SODA_NOTARY_PROFILE; do
@@ -73,5 +75,5 @@ echo "Release ready: $DMG_PATH and $DMG_PATH.sha256"
 if [ -z "${SODA_SPARKLE_PUBLIC_KEY:-}" ]; then
   echo "Note: SODA_SPARKLE_PUBLIC_KEY was empty; auto-updates are disabled in this build." >&2
 else
-  echo "Next: generate site/appcast.xml with Sparkle's generate_appcast (using your Keychain EdDSA key)."
+  echo "Next: generate site/appcast.xml with: .build/artifacts/sparkle/Sparkle/bin/generate_appcast --account soda --download-url-prefix https://github.com/rretsiem/soda/releases/download/v\$(tr -d '[:space:]' < VERSION)/ -o site/appcast.xml dist"
 fi
