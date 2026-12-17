@@ -8,7 +8,8 @@ let package = Package(
     ],
     products: [
         .executable(name: "Soda", targets: ["Soda"]),
-        .library(name: "SodaCore", targets: ["SodaCore"])
+        .library(name: "SodaCore", targets: ["SodaCore"]),
+        .library(name: "SodaUI", targets: ["SodaUI"])
     ],
     dependencies: [
         .package(url: "https://github.com/swiftlang/swift-markdown.git", from: "0.5.0")
@@ -20,16 +21,24 @@ let package = Package(
                 .product(name: "Markdown", package: "swift-markdown")
             ]
         ),
-        .executableTarget(
-            name: "Soda",
+        .target(
+            name: "SodaUI",
             dependencies: ["SodaCore"],
             resources: [
                 .copy("Resources/mermaid.min.js")
             ]
         ),
+        .executableTarget(
+            name: "Soda",
+            dependencies: ["SodaCore", "SodaUI"]
+        ),
         .testTarget(
             name: "SodaCoreTests",
             dependencies: ["SodaCore"]
+        ),
+        .testTarget(
+            name: "SodaUITests",
+            dependencies: ["SodaCore", "SodaUI"]
         )
     ]
 )

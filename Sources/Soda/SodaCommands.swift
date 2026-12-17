@@ -1,0 +1,63 @@
+import SodaCore
+import SwiftUI
+
+struct SodaCommands: Commands {
+    @FocusedValue(\.windowModel) private var model
+
+    var body: some Commands {
+        CommandGroup(after: .newItem) {
+            Button("Open File or Folder…") {
+                model?.presentOpenPanel()
+            }
+            .keyboardShortcut("o", modifiers: .command)
+        }
+
+        CommandGroup(after: .sidebar) {
+            Button("Toggle File Sidebar") {
+                model?.toggleSidebar()
+            }
+            .keyboardShortcut("\\", modifiers: .command)
+
+            Button("Toggle Outline") {
+                model?.toggleOutline()
+            }
+            .keyboardShortcut("o", modifiers: [.command, .shift])
+
+            Divider()
+
+            Button("Zoom In") {
+                AppSettings.adjustFontScale(delta: 1.0)
+            }
+            .keyboardShortcut("+", modifiers: .command)
+
+            Button("Zoom Out") {
+                AppSettings.adjustFontScale(delta: -1.0)
+            }
+            .keyboardShortcut("-", modifiers: .command)
+
+            Button("Actual Size") {
+                AppSettings.adjustFontScale(delta: 0.0)
+            }
+            .keyboardShortcut("0", modifiers: .command)
+
+            Divider()
+
+            Menu("Appearance") {
+                ForEach(SodaAppearance.allCases) { mode in
+                    Button(mode.label) {
+                        AppSettings.setAppearance(mode.rawValue)
+                    }
+                }
+            }
+
+            Menu("Theme") {
+                ForEach(Array(SodaTheme.allCases.enumerated()), id: \.element.id) { index, theme in
+                    Button(theme.label) {
+                        AppSettings.setTheme(theme.rawValue)
+                    }
+                    .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
+                }
+            }
+        }
+    }
+}

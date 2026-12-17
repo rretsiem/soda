@@ -88,7 +88,7 @@ Run before the first journey, on each fresh session, and after any unexpected fa
 ```bash
 echo "=== Doctor ===" | tee "$EVIDENCE_DIR/doctor.log"
 test -x "$REPO/dist/Soda.app/Contents/MacOS/Soda" && echo "OK: binary executable" | tee -a "$EVIDENCE_DIR/doctor.log"
-test -f "$REPO/dist/Soda.app/Contents/Resources/Soda_Soda.bundle/Contents/Resources/mermaid.min.js" && echo "OK: mermaid.min.js bundled" | tee -a "$EVIDENCE_DIR/doctor.log"
+test -f "$REPO/dist/Soda.app/Contents/Resources/Soda_SodaUI.bundle/Contents/Resources/mermaid.min.js" && echo "OK: mermaid.min.js bundled" | tee -a "$EVIDENCE_DIR/doctor.log"
 test -f "$RUN_DIR/sample.md" && echo "OK: fixture exists" | tee -a "$EVIDENCE_DIR/doctor.log"
 kill -0 "$SODA_PID" 2>/dev/null && echo "OK: Soda PID $SODA_PID running" | tee -a "$EVIDENCE_DIR/doctor.log"
 test ! -s "$EVIDENCE_DIR/stderr.log" && echo "OK: stderr empty" | tee -a "$EVIDENCE_DIR/doctor.log" || (echo "WARN: stderr non-empty" | tee -a "$EVIDENCE_DIR/doctor.log"; cat "$EVIDENCE_DIR/stderr.log")

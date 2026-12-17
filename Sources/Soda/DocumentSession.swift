@@ -14,7 +14,7 @@ final class DocumentSession {
     var recentFiles: [URL] = []
 
     private var watcher: FileWatcher?
-    private static let recentKey = "soda.recentFiles"
+    private static let recentKey = AppSettings.recentFiles
 
     init() {
         loadRecents()

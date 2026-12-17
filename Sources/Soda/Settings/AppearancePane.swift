@@ -1,10 +1,12 @@
+import SodaCore
+import SodaUI
 import SwiftUI
 
 struct AppearancePopoverView: View {
-    @AppStorage("soda.appearance") private var appearanceRaw: String = SodaAppearance.system.rawValue
-    @AppStorage("soda.theme") private var themeRaw: String = SodaTheme.default.rawValue
-    @AppStorage("soda.fontStyle") private var fontStyleRaw: String = SodaFontStyle.sans.rawValue
-    @AppStorage("soda.fontScale") private var fontScale: Double = 1.0
+    @AppStorage(AppSettings.appearance) private var appearanceRaw: String = AppSettings.defaultAppearance.rawValue
+    @AppStorage(AppSettings.theme) private var themeRaw: String = AppSettings.defaultTheme.rawValue
+    @AppStorage(AppSettings.fontStyle) private var fontStyleRaw: String = AppSettings.defaultFontStyle.rawValue
+    @AppStorage(AppSettings.fontScale) private var fontScale: Double = FontScale.defaultValue
 
     @Environment(\.colorScheme) private var colorScheme
 
@@ -64,7 +66,7 @@ struct AppearancePopoverView: View {
                     .labelsHidden()
                     .frame(width: 110)
 
-                    Slider(value: $fontScale, in: 0.7...1.8, step: 0.05)
+                    Slider(value: $fontScale, in: FontScale.range, step: FontScale.step)
                 }
             }
         }
@@ -72,8 +74,8 @@ struct AppearancePopoverView: View {
         .frame(width: 280)
     }
 
-    private var effectiveScheme: ColorScheme {
-        SodaAppearance(rawValue: appearanceRaw)?.colorScheme ?? colorScheme
+    private var effectiveScheme: SchemeKind {
+        SodaAppearance(rawValue: appearanceRaw)?.schemeKind ?? SchemeKind(colorScheme)
     }
 }
 
@@ -88,17 +90,17 @@ private struct ThemeSwatchButton: View {
             VStack(spacing: 5) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 7)
-                        .fill(palette.background)
+                        .fill(palette.background.color)
                         .overlay(
                             RoundedRectangle(cornerRadius: 7)
-                                .strokeBorder(isSelected ? Color.accentColor : palette.border, lineWidth: isSelected ? 2 : 1)
+                                .strokeBorder(isSelected ? Color.accentColor : palette.border.color, lineWidth: isSelected ? 2 : 1)
                         )
                     HStack(spacing: 3) {
                         Text("Aa")
                             .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(palette.text)
+                            .foregroundStyle(palette.text.color)
                         Circle()
-                            .fill(palette.accent)
+                            .fill(palette.accent.color)
                             .frame(width: 6, height: 6)
                     }
                 }
@@ -111,13 +113,5 @@ private struct ThemeSwatchButton: View {
             }
         }
         .buttonStyle(.plain)
-    }
-}
-
-struct SettingsView: View {
-    var body: some View {
-        AppearancePopoverView()
-            .frame(width: 340)
-            .padding(8)
     }
 }

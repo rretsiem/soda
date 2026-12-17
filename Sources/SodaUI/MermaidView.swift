@@ -1,4 +1,5 @@
 import AppKit
+import SodaCore
 import SwiftUI
 import WebKit
 
@@ -6,15 +7,15 @@ import WebKit
 /// Only instantiated for `mermaid` fenced code blocks so plain Markdown stays 100% pure SwiftUI.
 struct MermaidBlockView: View {
     let source: String
-    let palette: ThemePalette
-    let colorScheme: ColorScheme
-    let fontScale: Double
 
+    @Environment(\.reader) private var reader
     @State private var renderedHeight: CGFloat = 180
     @State private var renderError: String?
     @State private var showSource = false
     @State private var isHovering = false
-    @State private var copied = false
+
+    private var palette: ThemePalette { reader.palette }
+    private var fontScale: Double { reader.fontScale }
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
@@ -23,15 +24,15 @@ struct MermaidBlockView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Label("Mermaid diagram error", systemImage: "exclamationmark.triangle.fill")
                             .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(reader.syntaxPalette.warning.color)
                         Text(error)
                             .font(.system(size: 11.5, design: .monospaced))
-                            .foregroundStyle(palette.secondaryText)
+                            .foregroundStyle(palette.secondaryText.color)
                             .textSelection(.enabled)
                         ScrollView(.horizontal) {
                             Text(source)
                                 .font(.system(size: 12.5 * fontScale, design: .monospaced))
-                                .foregroundStyle(palette.text)
+                                .foregroundStyle(palette.text.color)
                         }
                     }
                     .padding(14)
@@ -41,14 +42,14 @@ struct MermaidBlockView: View {
                         Text(source)
                             .font(.system(size: 13 * fontScale, design: .monospaced))
                             .lineSpacing(4 * fontScale)
-                            .foregroundStyle(palette.text)
+                            .foregroundStyle(palette.text.color)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(14)
                     }
                 } else {
                     MermaidWebView(
                         source: source,
-                        isDark: colorScheme == .dark,
+                        isDark: reader.scheme == .dark,
                         renderedHeight: $renderedHeight,
                         renderError: $renderError
                     )
@@ -58,50 +59,35 @@ struct MermaidBlockView: View {
             }
             .background(
                 RoundedRectangle(cornerRadius: 8)
-                    .fill(palette.codeBackground)
+                    .fill(palette.codeBackground.color)
                     .overlay(
                         RoundedRectangle(cornerRadius: 8)
-                            .strokeBorder(palette.border, lineWidth: 1)
+                            .strokeBorder(palette.border.color, lineWidth: 1)
                     )
             )
 
             HStack(spacing: 6) {
                 Text("mermaid")
                     .font(.system(size: 11, weight: .medium, design: .monospaced))
-                    .foregroundStyle(palette.secondaryText)
+                    .foregroundStyle(palette.secondaryText.color)
 
-                if isHovering || copied || showSource {
+                if isHovering || showSource {
                     Button {
                         showSource.toggle()
                     } label: {
                         Image(systemName: showSource ? "eye" : "chevron.left.forwardslash.chevron.right")
                             .font(.system(size: 11))
-                            .foregroundStyle(palette.secondaryText)
+                            .foregroundStyle(palette.secondaryText.color)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 3)
                             .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 5))
                     }
                     .buttonStyle(.plain)
                     .help(showSource ? "Show diagram" : "View Mermaid source")
+                }
 
-                    Button {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(source, forType: .string)
-                        copied = true
-                        Task { @MainActor in
-                            try? await Task.sleep(for: .seconds(1.2))
-                            copied = false
-                        }
-                    } label: {
-                        Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                            .font(.system(size: 11))
-                            .foregroundStyle(copied ? palette.accent : palette.secondaryText)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 3)
-                            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 5))
-                    }
-                    .buttonStyle(.plain)
-                    .help("Copy Mermaid source")
+                HoverCopyButton(isVisible: isHovering || showSource, helpText: "Copy Mermaid source") {
+                    source
                 }
             }
             .padding(8)
@@ -110,7 +96,7 @@ struct MermaidBlockView: View {
         .onChange(of: source) { _, _ in
             renderError = nil
         }
-        .onChange(of: colorScheme) { _, _ in
+        .onChange(of: reader.scheme) { _, _ in
             renderError = nil
         }
     }
@@ -256,13 +242,13 @@ private struct MermaidWebView: NSViewRepresentable {
 
         private func locateMermaidScript() -> URL? {
             // Check Bundle.main paths first without touching Bundle.module (which fatalErrors if missing in a custom .app).
+            if let nested = Bundle.main.resourceURL?.appendingPathComponent("Soda_SodaUI.bundle/Contents/Resources/mermaid.min.js"),
+               FileManager.default.fileExists(atPath: nested.path) {
+                return nested
+            }
             if let direct = Bundle.main.resourceURL?.appendingPathComponent("mermaid.min.js"),
                FileManager.default.fileExists(atPath: direct.path) {
                 return direct
-            }
-            if let nested = Bundle.main.resourceURL?.appendingPathComponent("Soda_Soda.bundle/Contents/Resources/mermaid.min.js"),
-               FileManager.default.fileExists(atPath: nested.path) {
-                return nested
             }
             if let moduleURL = Bundle.module.resourceURL?.appendingPathComponent("mermaid.min.js"),
                FileManager.default.fileExists(atPath: moduleURL.path) {

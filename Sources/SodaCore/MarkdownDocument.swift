@@ -47,6 +47,7 @@ public indirect enum MarkdownBlock: Identifiable, Sendable, Equatable {
     case paragraph(id: String, content: AttributedString)
     case codeBlock(id: String, language: String?, code: String)
     case blockQuote(id: String, blocks: [MarkdownBlock])
+    case callout(id: String, kind: CalloutKind, blocks: [MarkdownBlock])
     case list(id: String, ordered: Bool, startIndex: Int, items: [MarkdownListItem])
     case table(id: String, headers: [AttributedString], alignments: [ColumnAlignment], rows: [[AttributedString]])
     case thematicBreak(id: String)
@@ -58,6 +59,7 @@ public indirect enum MarkdownBlock: Identifiable, Sendable, Equatable {
              .paragraph(let id, _),
              .codeBlock(let id, _, _),
              .blockQuote(let id, _),
+             .callout(let id, _, _),
              .list(let id, _, _, _),
              .table(let id, _, _, _),
              .thematicBreak(let id),
@@ -65,33 +67,110 @@ public indirect enum MarkdownBlock: Identifiable, Sendable, Equatable {
             return id
         }
     }
+
+    public var plainText: String {
+        switch self {
+        case .heading(_, _, _, let plain):
+            plain
+        case .paragraph(_, let content):
+            String(content.characters)
+        case .codeBlock(_, _, let code):
+            code
+        case .blockQuote(_, let blocks), .callout(_, _, let blocks):
+            blocks.map(\.plainText).joined(separator: "\n")
+        case .list(_, _, _, let items):
+            items.map { $0.blocks.map(\.plainText).joined(separator: "\n") }.joined(separator: "\n")
+        case .table(_, let headers, _, let rows):
+            ([headers] + rows)
+                .map { $0.map { String($0.characters) }.joined(separator: "\t") }
+                .joined(separator: "\n")
+        case .thematicBreak:
+            ""
+        case .image(_, _, let alt):
+            alt
+        }
+    }
 }
 
 public struct ParsedMarkdown: Sendable, Equatable {
     public let blocks: [MarkdownBlock]
     public let outline: [OutlineHeading]
+    public let frontmatter: Frontmatter?
+    /// Maps top-level block IDs to their 1-based line ranges in the parsed body.
+    public let sourceLines: [String: ClosedRange<Int>]
 
-    public init(blocks: [MarkdownBlock], outline: [OutlineHeading]) {
+    public init(
+        blocks: [MarkdownBlock],
+        outline: [OutlineHeading],
+        frontmatter: Frontmatter? = nil,
+        sourceLines: [String: ClosedRange<Int>] = [:]
+    ) {
         self.blocks = blocks
         self.outline = outline
+        self.frontmatter = frontmatter
+        self.sourceLines = sourceLines
     }
 
     public static func parse(_ source: String) -> ParsedMarkdown {
-        let document = Document(parsing: source)
-        var builder = BlockBuilder()
-        let blocks = builder.convertChildren(of: document)
-        return ParsedMarkdown(blocks: blocks, outline: builder.outline)
+        let (frontmatter, body) = Frontmatter.split(source)
+        let document = Document(parsing: body)
+        var builder = BlockBuilder(source: body)
+        let blocks = builder.convertChildren(of: document, parentID: nil)
+        return ParsedMarkdown(
+            blocks: blocks,
+            outline: builder.outline,
+            frontmatter: frontmatter,
+            sourceLines: builder.sourceLines
+        )
     }
 }
 
 private struct BlockBuilder {
+    private static let linkAllowedCharacters = CharacterSet.urlPathAllowed.union(CharacterSet(charactersIn: "#?"))
+
+    let lines: [Substring]
     var outline: [OutlineHeading] = []
-    private var nextID = 0
+    var sourceLines: [String: ClosedRange<Int>] = [:]
+    private var topLevelCounts: [String: Int] = [:]
     private var slugCounts: [String: Int] = [:]
 
-    private mutating func makeID(_ prefix: String) -> String {
-        nextID += 1
-        return "\(prefix)-\(nextID)"
+    init(source: String) {
+        self.lines = source.split(separator: "\n", omittingEmptySubsequences: false)
+    }
+
+    private func lineRange(for node: any Markup) -> ClosedRange<Int>? {
+        guard let range = node.range else { return nil }
+        let lower = max(1, range.lowerBound.line)
+        let upper = max(lower, range.upperBound.line)
+        return lower...upper
+    }
+
+    private func sourceSlice(for node: any Markup) -> String {
+        if let range = lineRange(for: node), !lines.isEmpty {
+            let start = min(range.lowerBound - 1, lines.count - 1)
+            let end = min(range.upperBound - 1, lines.count - 1)
+            return lines[start...end].joined(separator: "\n")
+        }
+        return node.format()
+    }
+
+    private mutating func makeBlockID(
+        kind: String,
+        node: any Markup,
+        parentID: String?,
+        childIndex: Int
+    ) -> String {
+        if let parentID {
+            return "\(parentID)/\(childIndex)"
+        }
+        let base = "\(kind)-\(StableHash.fnv1a64Hex(sourceSlice(for: node)))"
+        let count = topLevelCounts[base, default: 0] + 1
+        topLevelCounts[base] = count
+        let id = count == 1 ? base : "\(base)~\(count)"
+        if let range = lineRange(for: node) {
+            sourceLines[id] = range
+        }
+        return id
     }
 
     private mutating func makeHeadingSlug(_ text: String) -> String {
@@ -108,47 +187,74 @@ private struct BlockBuilder {
         return count == 0 ? slug : "\(slug)-\(count)"
     }
 
-    mutating func convertChildren(of markup: any Markup) -> [MarkdownBlock] {
+    mutating func convertChildren(of markup: any Markup, parentID: String?) -> [MarkdownBlock] {
         var result: [MarkdownBlock] = []
+        var childIndex = 0
         for child in markup.children {
-            result.append(contentsOf: convertBlock(child))
+            let converted = convertBlock(child, parentID: parentID, childIndex: &childIndex)
+            result.append(contentsOf: converted)
         }
         return result
     }
 
-    private mutating func convertBlock(_ node: any Markup) -> [MarkdownBlock] {
+    private mutating func convertBlock(
+        _ node: any Markup,
+        parentID: String?,
+        childIndex: inout Int
+    ) -> [MarkdownBlock] {
+        let currentIndex = childIndex
         switch node {
         case let heading as Heading:
             let plain = plainText(of: heading).trimmingCharacters(in: .whitespacesAndNewlines)
             let id = makeHeadingSlug(plain)
+            if parentID == nil, let range = lineRange(for: heading) {
+                sourceLines[id] = range
+            }
             outline.append(OutlineHeading(id: id, level: heading.level, title: plain))
+            childIndex += 1
             return [.heading(id: id, level: heading.level, content: buildInline(from: heading), plainText: plain)]
 
         case let paragraph as Paragraph:
             // Render a standalone image paragraph as an image block rather than inline alt text.
             let children = Array(paragraph.children)
             if children.count == 1, let image = children[0] as? Markdown.Image, let src = image.source {
-                return [.image(id: makeID("img"), source: src, alt: plainText(of: image))]
+                let id = makeBlockID(kind: "img", node: paragraph, parentID: parentID, childIndex: currentIndex)
+                childIndex += 1
+                return [.image(id: id, source: src, alt: plainText(of: image))]
             }
-            return [.paragraph(id: makeID("p"), content: buildInline(from: paragraph))]
+            let id = makeBlockID(kind: "p", node: paragraph, parentID: parentID, childIndex: currentIndex)
+            childIndex += 1
+            return [.paragraph(id: id, content: buildInline(from: paragraph))]
 
         case let codeBlock as CodeBlock:
             let trimmed = codeBlock.code.hasSuffix("\n")
                 ? String(codeBlock.code.dropLast())
                 : codeBlock.code
             let lang = codeBlock.language?.trimmingCharacters(in: .whitespacesAndNewlines)
-            return [.codeBlock(id: makeID("code"), language: (lang?.isEmpty == false) ? lang : nil, code: trimmed)]
+            let id = makeBlockID(kind: "code", node: codeBlock, parentID: parentID, childIndex: currentIndex)
+            childIndex += 1
+            return [.codeBlock(id: id, language: (lang?.isEmpty == false) ? lang : nil, code: trimmed)]
 
         case let quote as BlockQuote:
-            return [.blockQuote(id: makeID("quote"), blocks: convertChildren(of: quote))]
+            let id = makeBlockID(kind: "quote", node: quote, parentID: parentID, childIndex: currentIndex)
+            let children = convertChildren(of: quote, parentID: id)
+            childIndex += 1
+            if let (kind, remaining) = Callout.extract(from: children) {
+                return [.callout(id: id, kind: kind, blocks: remaining)]
+            }
+            return [.blockQuote(id: id, blocks: children)]
 
         case let list as UnorderedList:
-            let items = convertListItems(list.listItems)
-            return [.list(id: makeID("ul"), ordered: false, startIndex: 1, items: items)]
+            let id = makeBlockID(kind: "ul", node: list, parentID: parentID, childIndex: currentIndex)
+            let items = convertListItems(list.listItems, parentID: id)
+            childIndex += 1
+            return [.list(id: id, ordered: false, startIndex: 1, items: items)]
 
         case let list as OrderedList:
-            let items = convertListItems(list.listItems)
-            return [.list(id: makeID("ol"), ordered: true, startIndex: Int(list.startIndex), items: items)]
+            let id = makeBlockID(kind: "ol", node: list, parentID: parentID, childIndex: currentIndex)
+            let items = convertListItems(list.listItems, parentID: id)
+            childIndex += 1
+            return [.list(id: id, ordered: true, startIndex: Int(list.startIndex), items: items)]
 
         case let table as Table:
             let headers = Array(table.head.cells).map { buildInline(from: $0) }
@@ -162,24 +268,38 @@ private struct BlockBuilder {
             let rows = Array(table.body.rows).map { row in
                 Array(row.cells).map { buildInline(from: $0) }
             }
-            return [.table(id: makeID("table"), headers: headers, alignments: alignments, rows: rows)]
+            let id = makeBlockID(kind: "table", node: table, parentID: parentID, childIndex: currentIndex)
+            childIndex += 1
+            return [.table(id: id, headers: headers, alignments: alignments, rows: rows)]
 
         case is ThematicBreak:
-            return [.thematicBreak(id: makeID("hr"))]
+            let id = makeBlockID(kind: "hr", node: node, parentID: parentID, childIndex: currentIndex)
+            childIndex += 1
+            return [.thematicBreak(id: id)]
 
         case let html as HTMLBlock:
             let text = html.rawHTML.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !text.isEmpty else { return [] }
-            return [.codeBlock(id: makeID("html"), language: "html", code: text)]
+            let id = makeBlockID(kind: "html", node: html, parentID: parentID, childIndex: currentIndex)
+            childIndex += 1
+            return [.codeBlock(id: id, language: "html", code: text)]
 
         default:
-            return convertChildren(of: node)
+            var result: [MarkdownBlock] = []
+            for child in node.children {
+                result.append(contentsOf: convertBlock(child, parentID: parentID, childIndex: &childIndex))
+            }
+            return result
         }
     }
 
-    private mutating func convertListItems(_ listItems: LazyMapSequence<MarkupChildren, ListItem>) -> [MarkdownListItem] {
+    private mutating func convertListItems(
+        _ listItems: LazyMapSequence<MarkupChildren, ListItem>,
+        parentID: String
+    ) -> [MarkdownListItem] {
         var result: [MarkdownListItem] = []
-        for item in listItems {
+        for (index, item) in listItems.enumerated() {
+            let itemID = "\(parentID)/\(index)"
             let checkbox: TaskCheckbox?
             if let state = item.checkbox, let line = item.range?.lowerBound.line {
                 checkbox = TaskCheckbox(isChecked: state == .checked, sourceLine: line)
@@ -188,9 +308,9 @@ private struct BlockBuilder {
             }
             result.append(
                 MarkdownListItem(
-                    id: makeID("li"),
+                    id: itemID,
                     checkbox: checkbox,
-                    blocks: convertChildren(of: item)
+                    blocks: convertChildren(of: item, parentID: itemID)
                 )
             )
         }
@@ -203,6 +323,15 @@ private struct BlockBuilder {
             appendInline(child, intents: [], link: nil, into: &output)
         }
         return output
+    }
+
+    private func parseLinkURL(_ destination: String) -> URL? {
+        if let url = URL(string: destination) {
+            return url
+        }
+        return destination
+            .addingPercentEncoding(withAllowedCharacters: Self.linkAllowedCharacters)
+            .flatMap(URL.init(string:))
     }
 
     private func appendInline(
@@ -240,7 +369,7 @@ private struct BlockBuilder {
             }
 
         case let mdLink as Markdown.Link:
-            let resolvedURL = mdLink.destination.flatMap { URL(string: $0) }
+            let resolvedURL = mdLink.destination.flatMap { parseLinkURL($0) }
             for child in mdLink.children {
                 appendInline(child, intents: intents, link: resolvedURL ?? link, into: &output)
             }
