@@ -27,6 +27,7 @@ public actor FileWriteQueue {
 
         let task = Task.detached(priority: .userInitiated) {
             await previous?.value
+            try Task.checkCancellation()
             try writer(contents, url)
         }
         let tail = Task<Void, Never> {
@@ -38,6 +39,10 @@ public actor FileWriteQueue {
                 pending.removeValue(forKey: key)
             }
         }
-        try await task.value
+        try await withTaskCancellationHandler {
+            try await task.value
+        } onCancel: {
+            task.cancel()
+        }
     }
 }

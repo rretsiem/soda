@@ -211,6 +211,11 @@ private enum MermaidRenderError: LocalizedError {
 final class MermaidRenderer: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     static let shared = MermaidRenderer()
 
+    private struct Waiter {
+        let id: UInt64
+        let continuation: CheckedContinuation<NSImage, Error>
+    }
+
     private struct Request {
         let id: UInt64
         let source: String
@@ -221,7 +226,7 @@ final class MermaidRenderer: NSObject, WKScriptMessageHandler, WKNavigationDeleg
         let scale: CGFloat
         let key: NSString
         let scriptURL: URL
-        let continuation: CheckedContinuation<NSImage, Error>
+        var waiters: [Waiter]
     }
 
     private let cache: NSCache<NSString, NSImage> = {
@@ -275,7 +280,7 @@ final class MermaidRenderer: NSObject, WKScriptMessageHandler, WKNavigationDeleg
         }
 
         nextRequestID &+= 1
-        let requestID = nextRequestID
+        let waiterID = nextRequestID
 
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
@@ -283,8 +288,18 @@ final class MermaidRenderer: NSObject, WKScriptMessageHandler, WKNavigationDeleg
                     continuation.resume(throwing: CancellationError())
                     return
                 }
+                let waiter = Waiter(id: waiterID, continuation: continuation)
+                // Coalesce duplicate in-flight requests so identical slow/failing diagrams share one render.
+                if active?.key == key {
+                    active?.waiters.append(waiter)
+                    return
+                }
+                if let index = queue.firstIndex(where: { $0.key == key }) {
+                    queue[index].waiters.append(waiter)
+                    return
+                }
                 let request = Request(
-                    id: requestID,
+                    id: waiterID,
                     source: source,
                     theme: theme,
                     scheme: scheme,
@@ -293,30 +308,41 @@ final class MermaidRenderer: NSObject, WKScriptMessageHandler, WKNavigationDeleg
                     scale: scale,
                     key: key,
                     scriptURL: scriptURL,
-                    continuation: continuation
+                    waiters: [waiter]
                 )
                 queue.append(request)
                 drainQueueIfIdle()
             }
         } onCancel: {
             Task { @MainActor [weak self] in
-                self?.cancel(id: requestID)
+                self?.cancel(waiterID: waiterID)
             }
         }
     }
 
-    private func cancel(id: UInt64) {
-        if let index = queue.firstIndex(where: { $0.id == id }) {
-            let removed = queue.remove(at: index)
-            removed.continuation.resume(throwing: CancellationError())
+    private func cancel(waiterID: UInt64) {
+        if let qIndex = queue.firstIndex(where: { $0.waiters.contains(where: { $0.id == waiterID }) }) {
+            if let wIndex = queue[qIndex].waiters.firstIndex(where: { $0.id == waiterID }) {
+                let removed = queue[qIndex].waiters.remove(at: wIndex)
+                removed.continuation.resume(throwing: CancellationError())
+            }
+            if queue[qIndex].waiters.isEmpty {
+                queue.remove(at: qIndex)
+            }
             return
         }
-        if active?.id == id {
-            if isShellLoading && queue.isEmpty {
-                webView?.stopLoading()
-                isShellLoading = false
+        if var current = active,
+           let wIndex = current.waiters.firstIndex(where: { $0.id == waiterID }) {
+            let removed = current.waiters.remove(at: wIndex)
+            active = current
+            removed.continuation.resume(throwing: CancellationError())
+            if current.waiters.isEmpty {
+                if isShellLoading && queue.isEmpty {
+                    webView?.stopLoading()
+                    isShellLoading = false
+                }
+                finishActive(id: current.id, result: .failure(CancellationError()))
             }
-            finishActive(id: id, result: .failure(CancellationError()))
         }
     }
 
@@ -325,7 +351,9 @@ final class MermaidRenderer: NSObject, WKScriptMessageHandler, WKNavigationDeleg
         let request = queue.removeFirst()
 
         if let cached = cache.object(forKey: request.key) {
-            request.continuation.resume(returning: cached)
+            for waiter in request.waiters {
+                waiter.continuation.resume(returning: cached)
+            }
             drainQueueIfIdle()
             return
         }
@@ -380,9 +408,13 @@ final class MermaidRenderer: NSObject, WKScriptMessageHandler, WKNavigationDeleg
         case .success(let image):
             let cost = Int(image.size.width * current.scale * image.size.height * current.scale * 4)
             cache.setObject(image, forKey: current.key, cost: max(1, cost))
-            current.continuation.resume(returning: image)
+            for waiter in current.waiters {
+                waiter.continuation.resume(returning: image)
+            }
         case .failure(let error):
-            current.continuation.resume(throwing: error)
+            for waiter in current.waiters {
+                waiter.continuation.resume(throwing: error)
+            }
         }
         drainQueueIfIdle()
     }

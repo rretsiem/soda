@@ -8,7 +8,6 @@ struct TableBlockView: View {
     let rows: [[AttributedString]]
 
     @Environment(\.reader) private var reader
-    @State private var isHovering = false
 
     private var palette: ThemePalette { reader.palette }
     private var fontScale: Double { reader.fontScale }
@@ -18,15 +17,19 @@ struct TableBlockView: View {
     }
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
-            ScrollView(.horizontal, showsIndicators: true) {
-                Grid(alignment: .topLeading, horizontalSpacing: 0, verticalSpacing: 0) {
-                    GridRow {
-                        ForEach(0..<columnCount, id: \.self) { col in
-                            let cell = col < headers.count ? headers[col] : AttributedString()
-                            InlineText(cell, runID: "\(blockID)/h/\(col)", fontSize: Typography.tableSize * fontScale)
-                                .font(reader.typography.tableHeaderFont(scale: fontScale))
-                                .lineHeight(.multiple(factor: reader.typography.tableLineHeight))
+        let cellFontSize = Typography.tableSize * fontScale
+        let headerFont = reader.typography.tableHeaderFont(scale: fontScale)
+        let cellFont = reader.typography.tableCellFont(scale: fontScale)
+        let lineHeight = reader.typography.tableLineHeight
+
+        ScrollView(.horizontal, showsIndicators: true) {
+            Grid(alignment: .topLeading, horizontalSpacing: 0, verticalSpacing: 0) {
+                GridRow {
+                    ForEach(0..<columnCount, id: \.self) { col in
+                        let cell = col < headers.count ? headers[col] : AttributedString()
+                        InlineText(cell, runID: "\(blockID)/h/\(col)", fontSize: cellFontSize)
+                            .font(headerFont)
+                            .lineHeight(.multiple(factor: lineHeight))
                                 .multilineTextAlignment(textAlignment(for: col))
                                 .fixedSize(horizontal: false, vertical: true)
                                 .frame(minWidth: 90, maxWidth: .infinity, alignment: frameAlignment(for: col))
@@ -50,9 +53,9 @@ struct TableBlockView: View {
                         GridRow {
                             ForEach(0..<columnCount, id: \.self) { col in
                                 let cell = col < row.count ? row[col] : AttributedString()
-                                InlineText(cell, runID: "\(blockID)/r\(rowIndex)/c\(col)", fontSize: Typography.tableSize * fontScale)
-                                    .font(reader.typography.tableCellFont(scale: fontScale))
-                                    .lineHeight(.multiple(factor: reader.typography.tableLineHeight))
+                                InlineText(cell, runID: "\(blockID)/r\(rowIndex)/c\(col)", fontSize: cellFontSize)
+                                    .font(cellFont)
+                                    .lineHeight(.multiple(factor: lineHeight))
                                     .multilineTextAlignment(textAlignment(for: col))
                                     .fixedSize(horizontal: false, vertical: true)
                                     .frame(minWidth: 90, maxWidth: .infinity, alignment: frameAlignment(for: col))
@@ -80,14 +83,12 @@ struct TableBlockView: View {
                         .strokeBorder(palette.border.color, lineWidth: 1)
                 )
                 .clipShape(RoundedRectangle(cornerRadius: 8))
-            }
-
+        }
+        .modifier(HoverOverlayModifier(alignment: .topTrailing, padding: 6) { isHovering in
             HoverCopyButton(isVisible: isHovering, helpText: "Copy table as Markdown") {
                 markdownRepresentation()
             }
-            .padding(6)
-        }
-        .onHover { isHovering = $0 }
+        })
     }
 
     private func markdownRepresentation() -> String {

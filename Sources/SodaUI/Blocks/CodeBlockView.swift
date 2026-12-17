@@ -7,7 +7,6 @@ struct CodeBlockView: View {
     let code: String
 
     @Environment(\.reader) private var reader
-    @State private var isHovering = false
     @State private var cachedHighlight: AttributedString?
     @State private var cachedDiffTokens: [SyntaxToken]?
 
@@ -30,28 +29,27 @@ struct CodeBlockView: View {
     }
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
-            ScrollView(.horizontal, showsIndicators: true) {
-                if isDiff {
-                    diffBody
-                } else {
-                    Text(reader.highlight(cachedHighlight ?? AttributedString(code), blockID))
-                        .font(reader.typography.codeFont(scale: fontScale))
-                        .lineHeight(.multiple(factor: reader.typography.codeLineHeight))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(14)
-                }
+        ScrollView(.horizontal, showsIndicators: true) {
+            if isDiff {
+                diffBody
+            } else {
+                Text(reader.highlight(cachedHighlight ?? AttributedString(code), blockID))
+                    .font(reader.typography.codeFont(scale: fontScale))
+                    .lineHeight(.multiple(factor: reader.typography.codeLineHeight))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(14)
             }
-            .background(
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(palette.codeBackground.color)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8)
-                            .strokeBorder(palette.border.color, lineWidth: 1)
-                    )
-            )
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-
+        }
+        .background(
+            RoundedRectangle(cornerRadius: 8)
+                .fill(palette.codeBackground.color)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8)
+                        .strokeBorder(palette.border.color, lineWidth: 1)
+                )
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .modifier(HoverOverlayModifier(alignment: .topTrailing, padding: 8) { isHovering in
             HStack(spacing: 8) {
                 if let language {
                     Text(language)
@@ -62,9 +60,7 @@ struct CodeBlockView: View {
                     code
                 }
             }
-            .padding(8)
-        }
-        .onHover { isHovering = $0 }
+        })
         .accessibilityElement(children: .contain)
         .accessibilityLabel(language.map { "Code, \($0)" } ?? "Code block")
         .task(id: HighlightKey(

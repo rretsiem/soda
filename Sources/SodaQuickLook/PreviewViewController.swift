@@ -46,7 +46,31 @@ final class PreviewViewController: NSViewController, QLPreviewingController {
         }
         let slice = data.prefix(maxBytes)
         let end = utf8PrefixEnd(of: slice)
-        return String(decoding: slice[..<end], as: UTF8.self) + truncationNote
+        let truncated = String(decoding: slice[..<end], as: UTF8.self)
+        let closingFence = unclosedFence(in: truncated).map { "\n" + $0 } ?? ""
+        return truncated + closingFence + truncationNote
+    }
+
+    // Closes an open fenced code block when the 2 MB cutoff lands inside it so the truncation note remains visible.
+    nonisolated private static func unclosedFence(in text: String) -> String? {
+        var active: (char: Character, count: Int)?
+        for rawLine in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            let line = rawLine.hasSuffix("\r") ? rawLine.dropLast() : rawLine
+            let stripped = line.drop(while: { $0 == " " })
+            guard line.distance(from: line.startIndex, to: stripped.startIndex) <= 3,
+                  let first = stripped.first, first == "`" || first == "~" else { continue }
+            let count = stripped.prefix(while: { $0 == first }).count
+            guard count >= 3 else { continue }
+            if let open = active {
+                if first == open.char, count >= open.count,
+                   stripped.dropFirst(count).allSatisfy({ $0 == " " || $0 == "\t" }) {
+                    active = nil
+                }
+            } else if first == "~" || !stripped.dropFirst(count).contains("`") {
+                active = (first, count)
+            }
+        }
+        return active.map { String(repeating: $0.char, count: $0.count) }
     }
 
     // Drops a trailing incomplete UTF-8 sequence so truncation never inserts a replacement character.

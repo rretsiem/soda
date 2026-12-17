@@ -1,6 +1,25 @@
 import AppKit
 import SwiftUI
 
+/// Isolates hover state inside its own ViewModifier so hovering a large code block or table
+/// does not re-evaluate the wrapped block's body.
+struct HoverOverlayModifier<Overlay: View>: ViewModifier {
+    let alignment: Alignment
+    let padding: CGFloat
+    @ViewBuilder let overlay: (_ isHovering: Bool) -> Overlay
+
+    @State private var isHovering = false
+
+    func body(content: Content) -> some View {
+        ZStack(alignment: alignment) {
+            content
+            overlay(isHovering)
+                .padding(padding)
+        }
+        .onHover { isHovering = $0 }
+    }
+}
+
 struct HoverCopyButton: View {
     let isVisible: Bool
     let helpText: String
@@ -8,6 +27,7 @@ struct HoverCopyButton: View {
 
     @Environment(\.reader) private var reader
     @State private var copied = false
+    @State private var resetTask: Task<Void, Never>?
 
     var body: some View {
         if isVisible || copied {
@@ -15,8 +35,10 @@ struct HoverCopyButton: View {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(text(), forType: .string)
                 copied = true
-                Task { @MainActor in
+                resetTask?.cancel()
+                resetTask = Task { @MainActor in
                     try? await Task.sleep(for: .seconds(1.2))
+                    guard !Task.isCancelled else { return }
                     copied = false
                 }
             } label: {
