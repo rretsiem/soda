@@ -103,12 +103,13 @@ struct ContentView: View {
         .toolbarVisibility(model.focus.isOn ? .hidden : .automatic, for: .windowToolbar)
         .onAppear {
             var isInitial = false
+            var shouldRestore = false
             if target == nil {
                 isInitial = !AppRouter.shared.hasHandledInitialWindow
                 if let initial = AppRouter.shared.consumePendingForInitialWindow() {
                     target = initial
-                } else if isInitial, restoreLastFile, let last = model.session.recentFiles.first {
-                    target = OpenTarget.canonical(last)
+                } else if isInitial, restoreLastFile {
+                    shouldRestore = true
                 }
             }
             let claim: ((URL) -> Bool)? = (isInitial && target == nil) ? { [weak model] url in
@@ -117,6 +118,17 @@ struct ContentView: View {
                 return true
             } : nil
             AppRouter.shared.register(openWindow: openWindow, claimBlankWindow: claim)
+            if shouldRestore {
+                // Yield once so cold-launch application(_:open:) URLs claim this window before restoring the previous file.
+                Task { @MainActor in
+                    await Task.yield()
+                    guard target == nil,
+                          model.session.currentFile == nil,
+                          model.session.rootFolder == nil,
+                          let last = model.session.recentFiles.first else { return }
+                    target = OpenTarget.canonical(last)
+                }
+            }
         }
         .onChange(of: reduceMotion, initial: true) { _, newValue in
             model.reduceMotion = newValue

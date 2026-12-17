@@ -145,13 +145,13 @@ private struct BlockBuilder {
         return lower...upper
     }
 
-    private func sourceSlice(for node: any Markup) -> String {
+    private func sourceHashHex(for node: any Markup) -> String {
         if let range = lineRange(for: node), !lines.isEmpty {
             let start = min(range.lowerBound - 1, lines.count - 1)
             let end = min(range.upperBound - 1, lines.count - 1)
-            return lines[start...end].joined(separator: "\n")
+            return StableHash.fnv1a64Hex(lines: lines[start...end])
         }
-        return node.format()
+        return StableHash.fnv1a64Hex(node.format())
     }
 
     private mutating func makeBlockID(
@@ -163,7 +163,7 @@ private struct BlockBuilder {
         if let parentID {
             return "\(parentID)/\(childIndex)"
         }
-        let base = "\(kind)-\(StableHash.fnv1a64Hex(sourceSlice(for: node)))"
+        let base = "\(kind)-\(sourceHashHex(for: node))"
         let count = topLevelCounts[base, default: 0] + 1
         topLevelCounts[base] = count
         let id = count == 1 ? base : "\(base)~\(count)"
@@ -216,16 +216,47 @@ private struct BlockBuilder {
 
         case let paragraph as Paragraph:
             // Render a standalone image paragraph as an image block rather than inline alt text.
-            let children = Array(paragraph.children)
-            if children.count == 1, let image = children[0] as? Markdown.Image, let src = image.source {
+            var childCount = 0
+            var soleImage: Markdown.Image?
+            var allText = true
+            var checkedFirstNonEmpty = false
+            var sawEmbedStart = false
+            var sawEmbedEnd = false
+            for child in paragraph.children {
+                childCount += 1
+                if childCount == 1, let image = child as? Markdown.Image {
+                    soleImage = image
+                } else {
+                    soleImage = nil
+                }
+                if let text = child as? Markdown.Text {
+                    if !checkedFirstNonEmpty {
+                        let stripped = text.string.drop(while: \.isWhitespace)
+                        if !stripped.isEmpty {
+                            checkedFirstNonEmpty = true
+                            sawEmbedStart = stripped.hasPrefix("![[")
+                        }
+                    }
+                    let trimmedEnd = text.string.reversed().drop(while: \.isWhitespace)
+                    if !trimmedEnd.isEmpty {
+                        sawEmbedEnd = trimmedEnd.starts(with: "]]")
+                    }
+                } else {
+                    allText = false
+                }
+            }
+            if childCount == 1, let image = soleImage, let src = image.source {
                 let id = makeBlockID(kind: "img", node: paragraph, parentID: parentID, childIndex: currentIndex)
                 childIndex += 1
                 return [.image(id: id, source: src, alt: plainText(of: image))]
             }
-            if !children.isEmpty, children.allSatisfy({ $0 is Markdown.Text }) {
-                let raw = children.compactMap { ($0 as? Markdown.Text)?.string }.joined()
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                let tokens = WikiLinkParser.parseTokens(in: raw)
+            if childCount > 0, allText, sawEmbedStart, sawEmbedEnd {
+                var raw = ""
+                for child in paragraph.children {
+                    if let text = child as? Markdown.Text { raw += text.string }
+                }
+                let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                let tokens = WikiLinkParser.parseTokens(in: trimmed)
                 if tokens.count == 1, case .link(let wiki) = tokens[0], wiki.isImageEmbed {
                     let id = makeBlockID(kind: "img", node: paragraph, parentID: parentID, childIndex: currentIndex)
                     childIndex += 1

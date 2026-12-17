@@ -28,7 +28,7 @@ public struct WikiLink: Sendable, Equatable {
 
     public var isImageEmbed: Bool {
         guard isEmbed, !target.isEmpty else { return false }
-        let ext = URL(fileURLWithPath: target).pathExtension.lowercased()
+        let ext = (target as NSString).pathExtension.lowercased()
         return Self.imageExtensions.contains(ext)
     }
 }
@@ -147,36 +147,51 @@ public enum WikiLinkResolver {
 
         let normalized = trimmed.replacingOccurrences(of: "\\", with: "/")
         let targetLower = normalized.lowercased()
+        let slashTargetLower = "/" + targetLower
         let hasSlash = normalized.contains("/")
-        let hasExtension = !URL(fileURLWithPath: normalized).pathExtension.isEmpty
+        let hasExtension = !(normalized as NSString).pathExtension.isEmpty
 
-        let matches = vaultFiles
-            .map(\.standardizedFileURL)
-            .filter { file in
-                let nameLower = file.lastPathComponent.lowercased()
-                let isMD = FolderScanner.isMarkdownFile(file)
-                if hasSlash {
-                    let pathLower = file.path.lowercased()
-                    if pathLower.hasSuffix("/" + targetLower) { return true }
-                    if !hasExtension, isMD {
-                        return file.deletingPathExtension().path.lowercased().hasSuffix("/" + targetLower)
-                    }
-                    return false
+        var best: (url: URL, count: Int, pathLower: String)?
+        for rawFile in vaultFiles {
+            let file = rawFile.standardizedFileURL
+            let path = file.path
+            let pathLower = path.lowercased()
+            let matched: Bool
+            if hasSlash {
+                if pathLower.hasSuffix(slashTargetLower) {
+                    matched = true
+                } else if !hasExtension, FolderScanner.isMarkdownFile(file) {
+                    matched = (pathLower as NSString).deletingPathExtension.hasSuffix(slashTargetLower)
                 } else {
-                    if nameLower == targetLower { return true }
-                    if !hasExtension, isMD {
-                        return file.deletingPathExtension().lastPathComponent.lowercased() == targetLower
-                    }
-                    return false
+                    matched = false
+                }
+            } else {
+                let nameLower = (pathLower as NSString).lastPathComponent
+                if nameLower == targetLower {
+                    matched = true
+                } else if !hasExtension, FolderScanner.isMarkdownFile(file) {
+                    matched = (nameLower as NSString).deletingPathExtension == targetLower
+                } else {
+                    matched = false
                 }
             }
+            guard matched else { continue }
+            let count = path.count
+            if let current = best {
+                if (count, pathLower) < (current.count, current.pathLower) {
+                    best = (file, count, pathLower)
+                }
+            } else {
+                best = (file, count, pathLower)
+            }
+        }
 
-        if let best = matches.min(by: { ($0.path.count, $0.path.lowercased()) < ($1.path.count, $1.path.lowercased()) }) {
-            return best
+        if let best {
+            return best.url
         }
 
         let baseDir = documentURL.standardizedFileURL.deletingLastPathComponent()
         let filename = hasExtension ? normalized : normalized + ".md"
-        return URL(fileURLWithPath: filename, relativeTo: baseDir).standardizedFileURL
+        return URL(fileURLWithPath: filename, isDirectory: false, relativeTo: baseDir).standardizedFileURL
     }
 }

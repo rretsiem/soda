@@ -47,8 +47,13 @@ public struct Frontmatter: Sendable, Equatable {
                 let fields = parseFields(innerLines)
                 guard !fields.isEmpty else { return (nil, source) }
                 let raw = String(scalars[innerStart..<lineStart])
-                let remainder = line.nextStart.map { String(scalars[$0..<scalars.endIndex]) } ?? ""
-                return (Frontmatter(fields: fields, raw: raw), emptyPrefix + line.ending + remainder)
+                var body = emptyPrefix
+                body.append(line.ending)
+                if let nextStart = line.nextStart {
+                    body.reserveCapacity(body.utf8.count + source.utf8.distance(from: nextStart, to: source.utf8.endIndex))
+                    body.append(contentsOf: source[nextStart..<source.endIndex])
+                }
+                return (Frontmatter(fields: fields, raw: raw), body)
             }
             innerLines.append(line.content)
             emptyPrefix += line.ending

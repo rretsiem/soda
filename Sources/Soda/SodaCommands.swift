@@ -17,7 +17,13 @@ struct SodaCommands: Commands {
 
         CommandGroup(after: .newItem) {
             Button("Open File or Folder…") {
-                model?.presentOpenPanel()
+                WindowModel.presentOpenPanel { url in
+                    if let model {
+                        model.open(url)
+                    } else {
+                        AppRouter.shared.open([url])
+                    }
+                }
             }
             .keyboardShortcut("o", modifiers: .command)
         }

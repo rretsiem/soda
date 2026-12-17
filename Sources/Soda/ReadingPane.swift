@@ -160,6 +160,9 @@ struct ReadingPane: View {
                         }
                         .padding(.top, 12)
                         .transition(reduceMotion ? .identity : .opacity.combined(with: .move(edge: .top)))
+                        .task(id: change.token) {
+                            await summarizer.probeAvailabilityIfNeeded()
+                        }
                     }
                 }
             }

@@ -26,6 +26,16 @@ xcodebuild -project Soda.xcodeproj -scheme Soda -configuration Release \
 APP_DIR="$ROOT_DIR/dist/Soda.app"
 rm -rf "$APP_DIR"
 mkdir -p "$ROOT_DIR/dist"
-cp -R .build/xcode/Build/Products/Release/Soda.app "$APP_DIR"
+cp -a .build/xcode/Build/Products/Release/Soda.app "$APP_DIR"
+
+# Re-sign Sparkle and the app ad-hoc for local runs so Hardened Runtime does not reject
+# Sparkle's upstream Team ID against an ad-hoc-signed Soda binary. release.sh overwrites these.
+if [ -z "${SODA_SIGN_IDENTITY:-}" ]; then
+  SPARKLE_FW="$APP_DIR/Contents/Frameworks/Sparkle.framework"
+  if [ -d "$SPARKLE_FW" ]; then
+    codesign --force --deep --sign - "$SPARKLE_FW" >/dev/null 2>&1
+  fi
+  codesign --force --sign - "$APP_DIR" >/dev/null 2>&1
+fi
 
 echo "Built $APP_DIR"

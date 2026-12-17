@@ -6,9 +6,11 @@ public struct FrontmatterCard: View {
 
     @Environment(\.reader) private var reader
     @State private var isExpanded = false
+    @State private var okf: OKFMetadata?
 
     public init(frontmatter: Frontmatter) {
         self.frontmatter = frontmatter
+        _okf = State(initialValue: OKFMetadata.parse(from: frontmatter))
     }
 
     private var palette: ThemePalette { reader.palette }
@@ -26,17 +28,19 @@ public struct FrontmatterCard: View {
 
     private static let linkAllowedCharacters = CharacterSet.urlPathAllowed.union(CharacterSet(charactersIn: "#?"))
 
-    private var okf: OKFMetadata? { OKFMetadata.parse(from: frontmatter) }
-
     public var body: some View {
-        let metadata = okf
-        if let metadata, let supersededBy = metadata.supersededBy {
-            VStack(alignment: .leading, spacing: 8) {
-                supersededBanner(target: supersededBy)
-                card(okf: metadata)
+        Group {
+            if let okf, let supersededBy = okf.supersededBy {
+                VStack(alignment: .leading, spacing: 8) {
+                    supersededBanner(target: supersededBy)
+                    card(okf: okf)
+                }
+            } else {
+                card(okf: okf)
             }
-        } else {
-            card(okf: metadata)
+        }
+        .onChange(of: frontmatter) { _, updated in
+            okf = OKFMetadata.parse(from: updated)
         }
     }
 

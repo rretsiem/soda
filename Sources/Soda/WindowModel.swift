@@ -49,6 +49,12 @@ final class WindowModel {
     }
 
     func presentOpenPanel() {
+        Self.presentOpenPanel { [weak self] url in
+            self?.open(url)
+        }
+    }
+
+    static func presentOpenPanel(onSelect: @escaping @MainActor (URL) -> Void) {
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
         panel.canChooseDirectories = true
@@ -58,10 +64,10 @@ final class WindowModel {
             UTType(filenameExtension: "markdown") ?? .plainText,
             .folder
         ]
-        panel.begin { [weak self] response in
+        panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
-            Task { @MainActor [weak self] in
-                self?.open(url)
+            Task { @MainActor in
+                onSelect(url)
             }
         }
     }

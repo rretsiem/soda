@@ -14,6 +14,29 @@ public enum StableHash {
     }
 
     public static func fnv1a64Hex(_ string: String) -> String {
-        String(format: "%016llx", fnv1a64(string))
+        formatHex(fnv1a64(string))
+    }
+
+    public static func fnv1a64Hex(lines: ArraySlice<Substring>) -> String {
+        var hash = fnvOffsetBasis
+        var first = true
+        for line in lines {
+            if !first {
+                hash ^= 0x0A
+                hash &*= fnvPrime
+            }
+            first = false
+            for byte in line.utf8 {
+                hash ^= UInt64(byte)
+                hash &*= fnvPrime
+            }
+        }
+        return formatHex(hash)
+    }
+
+    private static func formatHex(_ value: UInt64) -> String {
+        let raw = String(value, radix: 16, uppercase: false)
+        if raw.count >= 16 { return raw }
+        return String(repeating: "0", count: 16 - raw.count) + raw
     }
 }

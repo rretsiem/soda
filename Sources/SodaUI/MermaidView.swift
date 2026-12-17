@@ -362,7 +362,7 @@ final class MermaidRenderer: NSObject, WKScriptMessageHandler, WKNavigationDeleg
             MermaidTheme.variables(palette: request.palette, scheme: request.scheme),
             fallback: "{}"
         )
-        let js = "window.__sodaRender(\(request.id), \(sourceJSON), \(themeJSON));"
+        let js = "void window.__sodaRender(\(request.id), \(sourceJSON), \(themeJSON));"
         view.evaluateJavaScript(js) { [weak self] _, error in
             guard let error else { return }
             Task { @MainActor [weak self] in

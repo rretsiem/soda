@@ -12,7 +12,12 @@ extension WindowModel {
             return .discarded
         }
 
-        let vaultFiles = Self.flattenFiles(session.folderEntries)
+        var vaultFiles = Self.flattenFiles(session.folderEntries)
+        if url.scheme == WikiLinkParser.scheme, vaultFiles.isEmpty, let root = session.rootFolder {
+            let entries = FolderScanner.scan(directory: root)
+            session.folderEntries = entries
+            vaultFiles = Self.flattenFiles(entries)
+        }
         switch LinkResolver.resolve(url, documentURL: documentURL, vaultFiles: vaultFiles) {
         case .external:
             return .systemAction
