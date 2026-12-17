@@ -237,6 +237,7 @@ private struct CodeBlockView: View {
 
     @State private var isHovering = false
     @State private var copied = false
+    @State private var cachedHighlight: AttributedString?
 
     private var isDiff: Bool {
         let lang = language?.lowercased() ?? ""
@@ -249,7 +250,7 @@ private struct CodeBlockView: View {
                 if isDiff {
                     diffBody
                 } else {
-                    Text(highlightedCode)
+                    Text(cachedHighlight ?? AttributedString(code))
                         .font(.system(size: 13.5 * fontScale, design: .monospaced))
                         .lineSpacing(4 * fontScale)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -296,6 +297,10 @@ private struct CodeBlockView: View {
             .padding(8)
         }
         .onHover { isHovering = $0 }
+        .task(id: "\(language ?? ""):\(colorScheme == .dark):\(code)") {
+            guard !isDiff else { return }
+            cachedHighlight = highlightedCode
+        }
     }
 
     private var diffBody: some View {
@@ -320,7 +325,9 @@ private struct CodeBlockView: View {
         var result = AttributedString()
         for token in tokens {
             var segment = AttributedString(token.text)
-            segment.foregroundColor = color(for: token.kind)
+            if token.kind != .plain {
+                segment.foregroundColor = color(for: token.kind)
+            }
             result.append(segment)
         }
         return result
@@ -378,6 +385,7 @@ private struct TableBlockView: View {
 
     @State private var isHovering = false
     @State private var copied = false
+    @State private var cachedHighlight: AttributedString?
 
     private var columnCount: Int {
         max(headers.count, rows.map(\.count).max() ?? 0)

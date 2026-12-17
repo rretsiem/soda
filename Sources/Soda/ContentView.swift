@@ -11,6 +11,7 @@ struct ContentView: View {
     @State private var showAppearancePopover = false
     @State private var searchQuery = ""
     @State private var isDropTargeted = false
+    @State private var scrollTargetID: String?
 
     @AppStorage("soda.appearance") private var appearanceRaw: String = SodaAppearance.system.rawValue
     @AppStorage("soda.theme") private var themeRaw: String = SodaTheme.default.rawValue
@@ -94,55 +95,29 @@ struct ContentView: View {
         .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
             handleDrop(providers: providers)
         }
-        .onReceive(NotificationCenter.default.publisher(for: .sodaOpenFile)) { _ in
-            presentOpenPanel()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .sodaOpenExternalURL)) { note in
-            if let url = note.object as? URL {
-                let openedFolder = session.open(url)
-                if openedFolder {
-                    columnVisibility = .all
+        .focusedSceneValue(\.windowActions, SodaWindowActions(
+            openFile: { presentOpenPanel() },
+            toggleSidebar: {
+                withAnimation(.easeInOut(duration: 0.18)) {
+                    columnVisibility = (columnVisibility == .detailOnly) ? .all : .detailOnly
+                }
+            },
+            toggleOutline: {
+                withAnimation(.easeInOut(duration: 0.18)) {
+                    showOutline.toggle()
+                }
+            },
+            toggleFind: {
+                withAnimation(.easeInOut(duration: 0.15)) {
+                    showFindBar.toggle()
+                    if showFindBar {
+                        findFieldFocused = true
+                    } else {
+                        searchQuery = ""
+                    }
                 }
             }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .sodaToggleSidebar)) { _ in
-            withAnimation(.easeInOut(duration: 0.18)) {
-                columnVisibility = (columnVisibility == .detailOnly) ? .all : .detailOnly
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .sodaToggleOutline)) { _ in
-            withAnimation(.easeInOut(duration: 0.18)) {
-                showOutline.toggle()
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .sodaToggleFind)) { _ in
-            withAnimation(.easeInOut(duration: 0.15)) {
-                showFindBar.toggle()
-                if showFindBar {
-                    findFieldFocused = true
-                } else {
-                    searchQuery = ""
-                }
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .sodaZoom)) { note in
-            guard let delta = note.object as? Double else { return }
-            if delta == 0 {
-                fontScale = 1.0
-            } else {
-                fontScale = min(1.8, max(0.7, (fontScale + delta * 0.1).rounded(toPlaces: 2)))
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .sodaSelectTheme)) { note in
-            if let selected = note.object as? SodaTheme {
-                themeRaw = selected.rawValue
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .sodaSelectAppearance)) { note in
-            if let selected = note.object as? SodaAppearance {
-                appearanceRaw = selected.rawValue
-            }
-        }
+        ))
     }
 
     @ViewBuilder
@@ -237,12 +212,12 @@ struct ContentView: View {
                     }
                 }
             }
-            .onReceive(NotificationCenter.default.publisher(for: .sodaJumpToHeading)) { note in
-                if let headingID = note.object as? String {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        proxy.scrollTo(headingID, anchor: .top)
-                    }
+            .onChange(of: scrollTargetID) { _, headingID in
+                guard let headingID else { return }
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    proxy.scrollTo(headingID, anchor: .top)
                 }
+                scrollTargetID = nil
             }
         }
         .overlay {
@@ -307,7 +282,7 @@ struct ContentView: View {
             } else {
                 List(session.parsed.outline) { heading in
                     Button {
-                        NotificationCenter.default.post(name: .sodaJumpToHeading, object: heading.id)
+                        scrollTargetID = heading.id
                     } label: {
                         Text(heading.title)
                             .font(.system(size: heading.level <= 2 ? 13 : 12, weight: heading.level == 1 ? .semibold : .regular))
@@ -416,9 +391,3 @@ struct ContentView: View {
     }
 }
 
-private extension Double {
-    func rounded(toPlaces places: Int) -> Double {
-        let factor = pow(10.0, Double(places))
-        return (self * factor).rounded() / factor
-    }
-}

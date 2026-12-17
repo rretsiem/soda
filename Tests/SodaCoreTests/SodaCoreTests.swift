@@ -1,4 +1,5 @@
 import Foundation
+import os
 import SodaCore
 import Testing
 
@@ -94,6 +95,43 @@ struct SodaCoreTests {
 
         let didFire = await triggered.wait(timeout: .seconds(2))
         #expect(didFire)
+    }
+
+    @Test("FileWatcher can be stopped twice, stopped inside onChange, and released on its queue")
+    func fileWatcherStopAndReleaseSafety() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("soda-stop-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let file = dir.appendingPathComponent("notes.md")
+        try "initial".write(to: file, atomically: true, encoding: .utf8)
+
+        let stopped = AsyncFlag()
+        let watcherRef = OSAllocatedUnfairLock<FileWatcher?>(initialState: nil)
+        defer { watcherRef.withLock { $0 }?.stop() }
+
+        do {
+            let watcher = FileWatcher(url: file) {
+                let current = watcherRef.withLock { $0 }
+                current?.stop()
+                current?.stop()
+                watcherRef.withLock { $0 = nil }
+                Task { await stopped.signal() }
+            }
+            watcherRef.withLock { $0 = watcher }
+            watcher.start()
+        }
+
+        try await Task.sleep(for: .milliseconds(100))
+        try "changed".write(to: file, atomically: true, encoding: .utf8)
+
+        let didStop = await stopped.wait(timeout: .seconds(2))
+        #expect(didStop)
+
+        let idle = FileWatcher(url: file) {}
+        idle.start()
+        idle.stop()
+        idle.stop()
     }
 
     @Test("FolderScanner returns Markdown files and prunes ignored or empty folders")

@@ -5,6 +5,7 @@ import Foundation
 public final class FileWatcher: @unchecked Sendable {
     private let url: URL
     private let queue = DispatchQueue(label: "com.soda.filewatcher", qos: .utility)
+    private let queueKey = DispatchSpecificKey<UInt8>()
     private let onChange: @Sendable () -> Void
 
     private var fileSource: DispatchSourceFileSystemObject?
@@ -15,10 +16,12 @@ public final class FileWatcher: @unchecked Sendable {
     public init(url: URL, onChange: @escaping @Sendable () -> Void) {
         self.url = url.standardizedFileURL
         self.onChange = onChange
+        queue.setSpecific(key: queueKey, value: 1)
     }
 
     deinit {
-        stop()
+        // No other strong reference exists during deinit; avoid queue.sync deadlock.
+        cancelLocked()
     }
 
     public func start() {
@@ -30,15 +33,23 @@ public final class FileWatcher: @unchecked Sendable {
     }
 
     public func stop() {
-        queue.sync {
-            isStopped = true
-            debounceWorkItem?.cancel()
-            debounceWorkItem = nil
-            fileSource?.cancel()
-            fileSource = nil
-            dirSource?.cancel()
-            dirSource = nil
+        if DispatchQueue.getSpecific(key: queueKey) != nil {
+            cancelLocked()
+        } else {
+            queue.sync {
+                cancelLocked()
+            }
         }
+    }
+
+    private func cancelLocked() {
+        isStopped = true
+        debounceWorkItem?.cancel()
+        debounceWorkItem = nil
+        fileSource?.cancel()
+        fileSource = nil
+        dirSource?.cancel()
+        dirSource = nil
     }
 
     private func attachFileWatch() {

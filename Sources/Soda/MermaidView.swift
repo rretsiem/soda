@@ -175,7 +175,11 @@ private struct MermaidWebView: NSViewRepresentable {
 
             let theme = isDark ? "dark" : "default"
             let escapedSource = (try? JSONEncoder().encode(source))
-                .flatMap { String(data: $0, encoding: .utf8) } ?? "\"\""
+                .flatMap { String(data: $0, encoding: .utf8) }
+                .map {
+                    $0.replacingOccurrences(of: "</", with: "<\\/")
+                        .replacingOccurrences(of: "<!--", with: "<\\!--")
+                } ?? "\"\""
 
             let html = """
             <!doctype html>

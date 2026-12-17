@@ -99,7 +99,8 @@ public enum SyntaxHighlighter {
     }
 }
 
-private struct LanguageSpec {
+// NSRegularExpression is immutable and thread-safe once compiled.
+private struct LanguageSpec: @unchecked Sendable {
     let regex: NSRegularExpression
     let groupKinds: [SyntaxTokenKind]
 
@@ -113,106 +114,104 @@ private struct LanguageSpec {
     }
 
     static func forLanguage(_ lang: String) -> LanguageSpec? {
-        switch lang {
-        case "swift":
-            return build(
-                comment: #"//[^\n]*|/\*[\s\S]*?\*/"#,
-                string: #"\"\"\"[\s\S]*?\"\"\"|\"(?:\\.|[^\"\\\n])*\""#,
-                keywords: swiftKeywords,
-                type: #"\b[A-Z][A-Za-z0-9_]*\b|@[A-Za-z_][A-Za-z0-9_]*"#,
-                number: #"\b0[xXoObB][0-9A-Fa-f_]+\b|\b\d[\d_]*(?:\.\d[\d_]*)?\b"#
-            )
-        case "ts", "typescript", "tsx", "js", "javascript", "jsx", "mjs", "cjs":
-            return build(
-                comment: #"//[^\n]*|/\*[\s\S]*?\*/"#,
-                string: #"`(?:\\[\s\S]|[^`\\])*`|\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'"#,
-                keywords: jsKeywords,
-                type: #"\b[A-Z][A-Za-z0-9_]*\b"#,
-                number: #"\b0[xXoObB][0-9A-Fa-f_]+n?\b|\b\d[\d_]*(?:\.\d[\d_]*)?n?\b"#
-            )
-        case "py", "python":
-            return build(
-                comment: #"#[^\n]*"#,
-                string: #"\"\"\"[\s\S]*?\"\"\"|'''[\s\S]*?'''|\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'"#,
-                keywords: pythonKeywords,
-                type: #"\b[A-Z][A-Za-z0-9_]*\b|@[A-Za-z_][A-Za-z0-9_.]*"#,
-                number: #"\b0[xXoObB][0-9A-Fa-f_]+\b|\b\d[\d_]*(?:\.\d[\d_]*)?\b"#
-            )
-        case "sh", "bash", "zsh", "shell":
-            return build(
-                comment: #"#[^\n]*"#,
-                property: #"\$\{?[A-Za-z_][A-Za-z0-9_]*\}?"#,
-                string: #"\"(?:\\.|[^\"\\])*\"|'[^']*'"#,
-                keywords: shellKeywords,
-                number: #"\b\d+\b"#
-            )
-        case "json", "jsonc":
-            return build(
-                comment: #"//[^\n]*|/\*[\s\S]*?\*/"#,
-                property: #"\"(?:\\.|[^\"\\\n])*\"(?=\s*:)"#,
-                string: #"\"(?:\\.|[^\"\\\n])*\""#,
-                keywords: ["true", "false", "null"],
-                number: #"-?\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b"#
-            )
-        case "yaml", "yml", "toml":
-            return build(
-                comment: #"#[^\n]*"#,
-                property: #"(?m)^[\t ]*(?:-\s+)?[A-Za-z0-9_.-]+(?=\s*[:=])"#,
-                string: #"\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'"#,
-                keywords: ["true", "false", "null", "yes", "no"],
-                number: #"\b\d+(?:\.\d+)?\b"#
-            )
-        case "rs", "rust":
-            return build(
-                comment: #"//[^\n]*|/\*[\s\S]*?\*/"#,
-                string: #"\"(?:\\.|[^\"\\\n])*\""#,
-                keywords: rustKeywords,
-                type: #"\b[A-Z][A-Za-z0-9_]*\b|\b(?:u|i)(?:8|16|32|64|128|size)\b|\bf(?:32|64)\b|\bbool\b|\bstr\b"#,
-                number: #"\b0[xXoObB][0-9A-Fa-f_]+\b|\b\d[\d_]*(?:\.\d[\d_]*)?\b"#
-            )
-        case "go", "golang":
-            return build(
-                comment: #"//[^\n]*|/\*[\s\S]*?\*/"#,
-                string: #"`[^`]*`|\"(?:\\.|[^\"\\\n])*\""#,
-                keywords: goKeywords,
-                type: #"\b[A-Z][A-Za-z0-9_]*\b|\b(?:string|bool|byte|rune|error|any|int|int8|int16|int32|int64|uint|uint8|uint16|uint32|uint64|float32|float64)\b"#,
-                number: #"\b0[xXoObB][0-9A-Fa-f_]+\b|\b\d[\d_]*(?:\.\d[\d_]*)?\b"#
-            )
-        case "sql":
-            return build(
-                comment: #"--[^\n]*|/\*[\s\S]*?\*/"#,
-                string: #"'(?:''|[^'])*'"#,
-                keywords: sqlKeywords,
-                caseInsensitiveKeywords: true,
-                number: #"\b\d+(?:\.\d+)?\b"#
-            )
-        case "c", "cpp", "c++", "cc", "h", "hpp", "objc", "objective-c":
-            return build(
-                comment: #"//[^\n]*|/\*[\s\S]*?\*/"#,
-                string: #"\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'"#,
-                keywords: cKeywords,
-                type: #"\b[A-Z][A-Za-z0-9_]*\b|#[a-z]+"#,
-                number: #"\b0[xX][0-9A-Fa-f]+\b|\b\d+(?:\.\d+)?[uUlLfF]*\b"#
-            )
-        case "html", "xml", "svg":
-            return build(
-                comment: #"<!--[\s\S]*?-->"#,
-                property: #"\b[A-Za-z_:][A-Za-z0-9_.:-]*(?=\s*=)"#,
-                string: #"\"(?:\\.|[^\"])*\"|'(?:\\.|[^'])*'"#,
-                type: #"</?[A-Za-z][A-Za-z0-9:_-]*|/?> "#.trimmingCharacters(in: .whitespaces)
-            )
-        case "css", "scss":
-            return build(
-                comment: #"/\*[\s\S]*?\*/|//[^\n]*"#,
-                property: #"\b[a-z-]+(?=\s*:)|--[a-zA-Z0-9-]+"#,
-                string: #"\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'"#,
-                type: #"[.#][A-Za-z_-][A-Za-z0-9_-]*|@[a-z-]+"#,
-                number: #"#[0-9A-Fa-f]{3,8}\b|\b\d+(?:\.\d+)?(?:px|rem|em|%|vh|vw|s|ms|deg)?\b"#
-            )
-        default:
-            return nil
-        }
+        cache[lang]
     }
+
+    private static let cache: [String: LanguageSpec] = {
+        var specs: [String: LanguageSpec] = [:]
+        func register(_ aliases: [String], _ spec: LanguageSpec?) {
+            guard let spec else { return }
+            for alias in aliases {
+                specs[alias] = spec
+            }
+        }
+
+        register(["swift"], build(
+            comment: #"//[^\n]*|/\*[\s\S]*?\*/"#,
+            string: #"\"\"\"[\s\S]*?\"\"\"|\"(?:\\.|[^\"\\\n])*\""#,
+            keywords: swiftKeywords,
+            type: #"\b[A-Z][A-Za-z0-9_]*\b|@[A-Za-z_][A-Za-z0-9_]*"#,
+            number: #"\b0[xXoObB][0-9A-Fa-f_]+\b|\b\d[\d_]*(?:\.\d[\d_]*)?\b"#
+        ))
+        register(["ts", "typescript", "tsx", "js", "javascript", "jsx", "mjs", "cjs"], build(
+            comment: #"//[^\n]*|/\*[\s\S]*?\*/"#,
+            string: #"`(?:\\[\s\S]|[^`\\])*`|\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'"#,
+            keywords: jsKeywords,
+            type: #"\b[A-Z][A-Za-z0-9_]*\b"#,
+            number: #"\b0[xXoObB][0-9A-Fa-f_]+n?\b|\b\d[\d_]*(?:\.\d[\d_]*)?n?\b"#
+        ))
+        register(["py", "python"], build(
+            comment: #"#[^\n]*"#,
+            string: #"\"\"\"[\s\S]*?\"\"\"|'''[\s\S]*?'''|\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'"#,
+            keywords: pythonKeywords,
+            type: #"\b[A-Z][A-Za-z0-9_]*\b|@[A-Za-z_][A-Za-z0-9_.]*"#,
+            number: #"\b0[xXoObB][0-9A-Fa-f_]+\b|\b\d[\d_]*(?:\.\d[\d_]*)?\b"#
+        ))
+        register(["sh", "bash", "zsh", "shell"], build(
+            comment: #"#[^\n]*"#,
+            property: #"\$\{?[A-Za-z_][A-Za-z0-9_]*\}?"#,
+            string: #"\"(?:\\.|[^\"\\])*\"|'[^']*'"#,
+            keywords: shellKeywords,
+            number: #"\b\d+\b"#
+        ))
+        register(["json", "jsonc"], build(
+            comment: #"//[^\n]*|/\*[\s\S]*?\*/"#,
+            property: #"\"(?:\\.|[^\"\\\n])*\"(?=\s*:)"#,
+            string: #"\"(?:\\.|[^\"\\\n])*\""#,
+            keywords: ["true", "false", "null"],
+            number: #"-?\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b"#
+        ))
+        register(["yaml", "yml", "toml"], build(
+            comment: #"#[^\n]*"#,
+            property: #"(?m)^[\t ]*(?:-\s+)?[A-Za-z0-9_.-]+(?=\s*[:=])"#,
+            string: #"\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'"#,
+            keywords: ["true", "false", "null", "yes", "no"],
+            number: #"\b\d+(?:\.\d+)?\b"#
+        ))
+        register(["rs", "rust"], build(
+            comment: #"//[^\n]*|/\*[\s\S]*?\*/"#,
+            string: #"\"(?:\\.|[^\"\\\n])*\""#,
+            keywords: rustKeywords,
+            type: #"\b[A-Z][A-Za-z0-9_]*\b|\b(?:u|i)(?:8|16|32|64|128|size)\b|\bf(?:32|64)\b|\bbool\b|\bstr\b"#,
+            number: #"\b0[xXoObB][0-9A-Fa-f_]+\b|\b\d[\d_]*(?:\.\d[\d_]*)?\b"#
+        ))
+        register(["go", "golang"], build(
+            comment: #"//[^\n]*|/\*[\s\S]*?\*/"#,
+            string: #"`[^`]*`|\"(?:\\.|[^\"\\\n])*\""#,
+            keywords: goKeywords,
+            type: #"\b[A-Z][A-Za-z0-9_]*\b|\b(?:string|bool|byte|rune|error|any|int|int8|int16|int32|int64|uint|uint8|uint16|uint32|uint64|float32|float64)\b"#,
+            number: #"\b0[xXoObB][0-9A-Fa-f_]+\b|\b\d[\d_]*(?:\.\d[\d_]*)?\b"#
+        ))
+        register(["sql"], build(
+            comment: #"--[^\n]*|/\*[\s\S]*?\*/"#,
+            string: #"'(?:''|[^'])*'"#,
+            keywords: sqlKeywords,
+            caseInsensitiveKeywords: true,
+            number: #"\b\d+(?:\.\d+)?\b"#
+        ))
+        register(["c", "cpp", "c++", "cc", "h", "hpp", "objc", "objective-c"], build(
+            comment: #"//[^\n]*|/\*[\s\S]*?\*/"#,
+            string: #"\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'"#,
+            keywords: cKeywords,
+            type: #"\b[A-Z][A-Za-z0-9_]*\b|#[a-z]+"#,
+            number: #"\b0[xX][0-9A-Fa-f]+\b|\b\d+(?:\.\d+)?[uUlLfF]*\b"#
+        ))
+        register(["html", "xml", "svg"], build(
+            comment: #"<!--[\s\S]*?-->"#,
+            property: #"\b[A-Za-z_:][A-Za-z0-9_.:-]*(?=\s*=)"#,
+            string: #"\"(?:\\.|[^\"])*\"|'(?:\\.|[^'])*'"#,
+            type: #"</?[A-Za-z][A-Za-z0-9:_-]*|/?> "#.trimmingCharacters(in: .whitespaces)
+        ))
+        register(["css", "scss"], build(
+            comment: #"/\*[\s\S]*?\*/|//[^\n]*"#,
+            property: #"\b[a-z-]+(?=\s*:)|--[a-zA-Z0-9-]+"#,
+            string: #"\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'"#,
+            type: #"[.#][A-Za-z_-][A-Za-z0-9_-]*|@[a-z-]+"#,
+            number: #"#[0-9A-Fa-f]{3,8}\b|\b\d+(?:\.\d+)?(?:px|rem|em|%|vh|vw|s|ms|deg)?\b"#
+        ))
+
+        return specs
+    }()
 
     private static func build(
         comment: String? = nil,

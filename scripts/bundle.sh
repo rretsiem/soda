@@ -5,7 +5,8 @@ ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT_DIR"
 
 swift build -c release
-BIN_PATH="$(swift build -c release --show-bin-path)/Soda"
+BUILD_DIR="$(swift build -c release --show-bin-path)"
+BIN_PATH="$BUILD_DIR/Soda"
 
 APP_DIR="$ROOT_DIR/dist/Soda.app"
 rm -rf "$APP_DIR"
@@ -13,12 +14,8 @@ mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
 
 cp "$BIN_PATH" "$APP_DIR/Contents/MacOS/Soda"
 
-BUILD_DIR="$(swift build -c release --show-bin-path)"
 if [ -d "$BUILD_DIR/Soda_Soda.bundle" ]; then
     cp -R "$BUILD_DIR/Soda_Soda.bundle" "$APP_DIR/Contents/Resources/"
-    if [ -f "$BUILD_DIR/Soda_Soda.bundle/Contents/Resources/mermaid.min.js" ]; then
-        cp "$BUILD_DIR/Soda_Soda.bundle/Contents/Resources/mermaid.min.js" "$APP_DIR/Contents/Resources/"
-    fi
 fi
 
 cat > "$APP_DIR/Contents/Info.plist" <<'EOF'
