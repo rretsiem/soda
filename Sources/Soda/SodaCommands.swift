@@ -3,6 +3,7 @@ import SwiftUI
 
 struct SodaCommands: Commands {
     @FocusedValue(\.windowModel) private var model
+    @AppStorage(AppSettings.autoFollow) private var defaultAutoFollow: Bool = AppSettings.defaultAutoFollow
 
     var body: some Commands {
         CommandGroup(after: .newItem) {
@@ -27,6 +28,11 @@ struct SodaCommands: Commands {
                 model?.toggleFocusMode()
             }
             .keyboardShortcut("f", modifiers: [.command, .shift])
+
+            Button(model?.autoFollow.isEffective(defaultEnabled: defaultAutoFollow) == true ? "Disable Auto-Follow" : "Auto-Follow") {
+                model?.autoFollow.toggle(defaultEnabled: defaultAutoFollow)
+            }
+            .keyboardShortcut("f", modifiers: [.option, .command])
 
             Divider()
 

@@ -30,6 +30,20 @@ targets:
     dependencies:
       - { package: SodaPackage, product: SodaCore }
       - { package: SodaPackage, product: SodaUI }
+      - { target: SodaQuickLook, embed: true }
+  SodaQuickLook:
+    type: app-extension
+    platform: macOS
+    sources: [Sources/SodaQuickLook]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.stratinator.soda.quicklook
+        INFOPLIST_FILE: App/SodaQuickLook-Info.plist
+        CODE_SIGN_ENTITLEMENTS: App/SodaQuickLook.entitlements
+        SKIP_INSTALL: YES
+    dependencies:
+      - { package: SodaPackage, product: SodaCore }
+      - { package: SodaPackage, product: SodaUI }
 schemes:
   Soda:
     build: { targets: { Soda: all } }

@@ -71,16 +71,19 @@ final class DocumentSession {
     }
 
     func toggleCheckbox(atLine line: Int) {
-        guard let file = currentFile else { return }
         guard let updated = TaskToggler.toggleCheckbox(in: rawSource, atLine: line) else { return }
+        applyInlineEdit(updated, errorPrefix: "Could not save checkbox change")
+    }
 
+    func applyInlineEdit(_ updated: String, errorPrefix: String) {
+        guard let file = currentFile else { return }
         do {
             try updated.write(to: file, atomically: true, encoding: .utf8)
             rawSource = updated
             parsed = ParsedMarkdown.parse(updated)
             loadError = nil
         } catch {
-            loadError = "Could not save checkbox change: \(error.localizedDescription)"
+            loadError = "\(errorPrefix): \(error.localizedDescription)"
         }
     }
 

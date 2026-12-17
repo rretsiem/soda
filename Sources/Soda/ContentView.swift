@@ -42,6 +42,7 @@ struct ContentView: View {
                 }
             }
             .background(palette.background.color)
+            .environment(model)
             .overlay {
                 if model.isDropTargeted {
                     RoundedRectangle(cornerRadius: 12)
@@ -57,6 +58,27 @@ struct ContentView: View {
         .navigationTitle(model.session.windowTitle)
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
+                if !model.review.comments.isEmpty {
+                    let count = model.review.comments.count
+                    Button {
+                        model.review.copyFeedback(from: model.session)
+                    } label: {
+                        if model.review.didCopyFeedback {
+                            Label("Copied", systemImage: "checkmark")
+                        } else {
+                            HStack(spacing: 4) {
+                                Image(systemName: "bubble.left.and.text.bubble.right")
+                                Text("Copy Feedback")
+                                Text("\(count)")
+                                    .monospacedDigit()
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .help("Copy all review comments for an agent (⌘⇧C)")
+                    .accessibilityLabel("Copy feedback, \(count) \(count == 1 ? "comment" : "comments")")
+                }
+
                 Button {
                     model.showAppearancePopover.toggle()
                 } label: {
@@ -102,6 +124,25 @@ struct ContentView: View {
         }
         .onChange(of: model.session.rootFolder) { _, _ in
             syncTargetFromSession()
+        }
+        .onChange(of: model.session.rawSource, initial: true) { _, newSource in
+            model.review.sync(source: newSource, sourceLines: model.session.parsed.sourceLines)
+        }
+        .confirmationDialog(
+            "Clear all review comments?",
+            isPresented: Binding(
+                get: { model.review.showClearConfirmation },
+                set: { model.review.showClearConfirmation = $0 }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Clear All Comments", role: .destructive) {
+                model.review.clearAll(in: model.session)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            let count = model.review.comments.count
+            Text("This removes \(count) inline \(count == 1 ? "comment" : "comments") from \(model.session.windowTitle).")
         }
         .onDrop(of: [.fileURL], isTargeted: $model.isDropTargeted) { providers in
             model.handleDrop(providers: providers)

@@ -279,7 +279,7 @@ private struct BlockBuilder {
 
         case let html as HTMLBlock:
             let text = html.rawHTML.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !text.isEmpty else { return [] }
+            guard !text.isEmpty, !ReviewComments.isSodaComment(text) else { return [] }
             let id = makeBlockID(kind: "html", node: html, parentID: parentID, childIndex: currentIndex)
             childIndex += 1
             return [.codeBlock(id: id, language: "html", code: text)]

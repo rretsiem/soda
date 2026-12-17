@@ -14,6 +14,7 @@ struct ReadingPane: View {
     @AppStorage(AppSettings.fontScale) private var fontScale: Double = FontScale.defaultValue
     @AppStorage(AppSettings.readingWidth) private var readingWidthRaw: String = AppSettings.defaultReadingWidth.rawValue
     @AppStorage(AppSettings.checkboxWriteBack) private var checkboxWriteBack: Bool = AppSettings.defaultCheckboxWriteBack
+    @AppStorage(AppSettings.autoFollow) private var defaultAutoFollow: Bool = AppSettings.defaultAutoFollow
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var scrollPosition = ScrollPosition(idType: String.self)
@@ -21,6 +22,7 @@ struct ReadingPane: View {
     @State private var lastObservedFile: URL?
     @State private var pillChange: ChangeSet?
     @State private var highlightChange: ChangeSet?
+    @State private var isNearBottom = true
 
     private var fontStyle: SodaFontStyle {
         SodaFontStyle(rawValue: fontStyleRaw) ?? AppSettings.defaultFontStyle
@@ -112,6 +114,21 @@ struct ReadingPane: View {
                     .frame(maxWidth: .infinity)
                 }
                 .scrollPosition($scrollPosition, anchor: .top)
+                .onScrollGeometryChange(for: Bool.self) { geometry in
+                    geometry.contentSize.height - geometry.contentOffset.y - geometry.containerSize.height <= 40
+                } action: { _, nearBottom in
+                    isNearBottom = nearBottom
+                    if nearBottom && model.autoFollow.pausedByUser {
+                        model.autoFollow.pausedByUser = false
+                    }
+                }
+                .onScrollPhaseChange { oldPhase, newPhase in
+                    // Ignore programmatic scrolls; only pause/resume on user-driven scrolls.
+                    let wasUserScroll = oldPhase == .interacting || oldPhase == .decelerating
+                    if wasUserScroll && newPhase == .idle {
+                        model.autoFollow.pausedByUser = !isNearBottom
+                    }
+                }
                 .overlay(alignment: .top) {
                     if let change = pillChange {
                         ChangePill(
@@ -134,6 +151,21 @@ struct ReadingPane: View {
         .environment(\.openURL, OpenURLAction { url in
             model.openLink(url)
         })
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                let active = model.autoFollow.isEffective(defaultEnabled: defaultAutoFollow)
+                Button {
+                    model.autoFollow.toggle(defaultEnabled: defaultAutoFollow)
+                } label: {
+                    Label(
+                        "Auto-Follow",
+                        systemImage: active ? "arrow.down.to.line.circle.fill" : "arrow.down.to.line"
+                    )
+                }
+                .help("Auto-Follow (⌥⌘F)")
+                .accessibilityValue(active ? "On" : "Off")
+            }
+        }
         .onAppear {
             lastObservedFile = model.session.currentFile
         }
@@ -147,6 +179,7 @@ struct ReadingPane: View {
             anchoredBlockID = nil
             pillChange = nil
             highlightChange = nil
+            model.autoFollow.pausedByUser = false
             scrollWithoutAnimation {
                 scrollPosition = ScrollPosition(idType: String.self)
                 scrollPosition.scrollTo(edge: .top)
@@ -160,6 +193,12 @@ struct ReadingPane: View {
                 withAnimation(.easeOut(duration: 0.2)) {
                     pillChange = change
                 }
+            }
+            guard let change, model.autoFollow.isEffective(defaultEnabled: defaultAutoFollow) else { return }
+            if let lastID = change.changedIDs.last {
+                scrollTo(lastID, anchor: .bottom)
+            } else {
+                scrollToBottom()
             }
         }
         .task(id: highlightChange?.token) {
@@ -198,7 +237,8 @@ struct ReadingPane: View {
 
             // If the anchored block was replaced in place (e.g. streaming rewrite),
             // stay on the block at the same index without animating.
-            if let anchorID = scrollPosition.viewID(type: String.self) ?? anchoredBlockID,
+            if !model.autoFollow.isEffective(defaultEnabled: defaultAutoFollow),
+               let anchorID = scrollPosition.viewID(type: String.self) ?? anchoredBlockID,
                let oldIndex = oldParsed.blocks.firstIndex(where: { $0.id == anchorID }),
                !newParsed.blocks.contains(where: { $0.id == anchorID }),
                !newParsed.blocks.isEmpty {
@@ -216,14 +256,22 @@ struct ReadingPane: View {
     }
 
     private func scrollTo(_ id: String, anchor: UnitPoint) {
+        performScroll {
+            scrollPosition.scrollTo(id: id, anchor: anchor)
+        }
+    }
+
+    private func scrollToBottom() {
+        performScroll {
+            scrollPosition.scrollTo(edge: .bottom)
+        }
+    }
+
+    private func performScroll(_ action: () -> Void) {
         if reduceMotion {
-            scrollWithoutAnimation {
-                scrollPosition.scrollTo(id: id, anchor: anchor)
-            }
+            scrollWithoutAnimation(action)
         } else {
-            withAnimation(.easeInOut(duration: 0.2)) {
-                scrollPosition.scrollTo(id: id, anchor: anchor)
-            }
+            withAnimation(.easeInOut(duration: 0.2), action)
         }
     }
 
