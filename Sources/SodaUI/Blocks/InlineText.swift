@@ -15,12 +15,16 @@ public struct InlineText: View {
     }
 
     public var body: some View {
+        #if os(macOS)
         if isEntirelyLink {
             Text(styledContent)
                 .pointerStyle(.link)
         } else {
             Text(styledContent)
         }
+        #else
+        Text(styledContent)
+        #endif
     }
 
     private var isEntirelyLink: Bool {

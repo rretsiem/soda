@@ -1,17 +1,21 @@
+#if canImport(AppKit)
 import AppKit
+#elseif canImport(UIKit)
+import UIKit
+#endif
 import SodaCore
 import SwiftUI
 import WebKit
 
 /// Renders a `mermaid` fenced code block via the shared offscreen `MermaidRenderer` and displays
-/// the resulting Retina `NSImage` from cache so documents with many diagrams share one WebContent process.
+/// the resulting Retina snapshot from cache so documents with many diagrams share one WebContent process.
 struct MermaidBlockView: View {
     let source: String
 
     @Environment(\.reader) private var reader
     @Environment(\.displayScale) private var displayScale
     @State private var bucketWidth: CGFloat = 0
-    @State private var renderedImage: NSImage?
+    @State private var renderedImage: PlatformImage?
     @State private var renderError: String?
     @State private var showSource = false
     @State private var isHovering = false
@@ -68,7 +72,7 @@ struct MermaidBlockView: View {
                 } else {
                     Group {
                         if let image = renderedImage {
-                            Image(nsImage: image)
+                            Image(platformImage: image)
                                 .resizable()
                                 .aspectRatio(contentMode: .fit)
                                 .frame(maxWidth: image.size.width)
@@ -146,7 +150,8 @@ struct MermaidBlockView: View {
                     .font(.system(size: 11, weight: .medium, design: .monospaced))
                     .foregroundStyle(palette.secondaryText.color)
 
-                if isHovering || showSource {
+                let showControls = isHovering || showSource || !platformSupportsHover
+                if showControls {
                     Button {
                         showSource.toggle()
                     } label: {
@@ -161,13 +166,15 @@ struct MermaidBlockView: View {
                     .help(showSource ? "Show diagram" : "View Mermaid source")
                 }
 
-                HoverCopyButton(isVisible: isHovering || showSource, helpText: "Copy Mermaid source") {
+                HoverCopyButton(isVisible: showControls, helpText: "Copy Mermaid source") {
                     source
                 }
             }
             .padding(8)
         }
+        #if os(macOS)
         .onHover { isHovering = $0 }
+        #endif
         .accessibilityElement(children: .contain)
         .accessibilityLabel(accessibilityLabel)
         .onChange(of: source) { _, _ in
@@ -213,7 +220,7 @@ final class MermaidRenderer: NSObject, WKScriptMessageHandler, WKNavigationDeleg
 
     private struct Waiter {
         let id: UInt64
-        let continuation: CheckedContinuation<NSImage, Error>
+        let continuation: CheckedContinuation<PlatformImage, Error>
     }
 
     private struct Request {
@@ -229,15 +236,19 @@ final class MermaidRenderer: NSObject, WKScriptMessageHandler, WKNavigationDeleg
         var waiters: [Waiter]
     }
 
-    private let cache: NSCache<NSString, NSImage> = {
-        let cache = NSCache<NSString, NSImage>()
+    private let cache: NSCache<NSString, PlatformImage> = {
+        let cache = NSCache<NSString, PlatformImage>()
         cache.countLimit = 48
         cache.totalCostLimit = 64 * 1024 * 1024
         return cache
     }()
 
-    // Hosting the offscreen WKWebView in an unshown NSWindow gives WebKit a Retina backing scale factor.
+    // Hosting the offscreen WKWebView in an unshown window gives WebKit a Retina backing scale factor.
+    #if canImport(AppKit)
     private var hostWindow: NSWindow?
+    #elseif canImport(UIKit)
+    private var hostWindow: UIWindow?
+    #endif
     private var webView: WKWebView?
     private var isShellLoaded = false
     private var isShellLoading = false
@@ -259,7 +270,7 @@ final class MermaidRenderer: NSObject, WKScriptMessageHandler, WKNavigationDeleg
         palette: ThemePalette,
         width: CGFloat,
         scale: CGFloat
-    ) -> NSImage? {
+    ) -> PlatformImage? {
         cache.object(forKey: cacheKey(theme: theme, scheme: scheme, palette: palette, width: width, scale: scale, source: source))
     }
 
@@ -270,7 +281,7 @@ final class MermaidRenderer: NSObject, WKScriptMessageHandler, WKNavigationDeleg
         palette: ThemePalette,
         width: CGFloat,
         scale: CGFloat
-    ) async throws -> NSImage {
+    ) async throws -> PlatformImage {
         let key = cacheKey(theme: theme, scheme: scheme, palette: palette, width: width, scale: scale, source: source)
         if let cached = cache.object(forKey: key) {
             return cached
@@ -399,7 +410,7 @@ final class MermaidRenderer: NSObject, WKScriptMessageHandler, WKNavigationDeleg
         }
     }
 
-    private func finishActive(id: UInt64, result: Result<NSImage, Error>) {
+    private func finishActive(id: UInt64, result: Result<PlatformImage, Error>) {
         guard let current = active, current.id == id else { return }
         active = nil
         timeoutTask?.cancel()
@@ -431,9 +442,10 @@ final class MermaidRenderer: NSObject, WKScriptMessageHandler, WKNavigationDeleg
 
         let initialRect = CGRect(origin: .zero, size: CGSize(width: width, height: 100))
         let view = WKWebView(frame: initialRect, configuration: config)
-        view.setValue(false, forKey: "drawsBackground")
         view.navigationDelegate = self
 
+        #if canImport(AppKit)
+        view.underPageBackgroundColor = .clear
         let screen = NSScreen.screens.first(where: { abs($0.backingScaleFactor - scale) < 0.05 }) ?? NSScreen.main
         let window = NSWindow(
             contentRect: initialRect,
@@ -446,8 +458,33 @@ final class MermaidRenderer: NSObject, WKScriptMessageHandler, WKNavigationDeleg
         window.backgroundColor = .clear
         window.isReleasedWhenClosed = false
         window.contentView = view
-
         self.hostWindow = window
+        #elseif canImport(UIKit)
+        view.isOpaque = false
+        view.backgroundColor = .clear
+        view.scrollView.backgroundColor = .clear
+        view.underPageBackgroundColor = .clear
+        let window: UIWindow
+        if let scene = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene })
+            .first(where: { $0.activationState == .foregroundActive })
+            ?? UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first {
+            window = UIWindow(windowScene: scene)
+            window.frame = initialRect
+        } else {
+            window = UIWindow(frame: initialRect)
+        }
+        let host = UIViewController()
+        host.view.backgroundColor = .clear
+        host.view.addSubview(view)
+        window.rootViewController = host
+        window.isUserInteractionEnabled = false
+        window.windowLevel = .normal - 1
+        window.alpha = 0.01
+        window.isHidden = false
+        self.hostWindow = window
+        #endif
+
         self.webView = view
         self.isShellLoaded = false
         self.isShellLoading = false
@@ -458,8 +495,14 @@ final class MermaidRenderer: NSObject, WKScriptMessageHandler, WKNavigationDeleg
         webView?.navigationDelegate = nil
         webView?.configuration.userContentController.removeScriptMessageHandler(forName: "mermaid")
         webView?.stopLoading()
+        #if canImport(AppKit)
         hostWindow?.contentView = nil
         hostWindow?.close()
+        #elseif canImport(UIKit)
+        webView?.removeFromSuperview()
+        hostWindow?.isHidden = true
+        hostWindow?.rootViewController = nil
+        #endif
         webView = nil
         hostWindow = nil
         isShellLoaded = false
@@ -467,6 +510,7 @@ final class MermaidRenderer: NSObject, WKScriptMessageHandler, WKNavigationDeleg
     }
 
     private func resize(_ view: WKWebView, to size: CGSize, scale: CGFloat) {
+        #if canImport(AppKit)
         if let window = hostWindow,
            let screen = NSScreen.screens.first(where: { abs($0.backingScaleFactor - scale) < 0.05 }),
            window.screen != screen {
@@ -475,6 +519,12 @@ final class MermaidRenderer: NSObject, WKScriptMessageHandler, WKNavigationDeleg
         hostWindow?.setContentSize(size)
         view.setFrameSize(size)
         view.layoutSubtreeIfNeeded()
+        #elseif canImport(UIKit)
+        hostWindow?.frame = CGRect(origin: .zero, size: size)
+        view.frame = CGRect(origin: .zero, size: size)
+        view.setNeedsLayout()
+        view.layoutIfNeeded()
+        #endif
     }
 
     func userContentController(
@@ -507,7 +557,9 @@ final class MermaidRenderer: NSObject, WKScriptMessageHandler, WKNavigationDeleg
         Task { @MainActor [weak self] in
             do {
                 let image = try await view.takeSnapshot(configuration: config)
+                #if canImport(AppKit)
                 image.size = size
+                #endif
                 self?.finishActive(id: requestID, result: .success(image))
             } catch {
                 self?.finishActive(id: requestID, result: .failure(error))

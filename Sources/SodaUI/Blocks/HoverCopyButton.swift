@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 /// Isolates hover state inside its own ViewModifier so hovering a large code block or table
@@ -13,10 +12,12 @@ struct HoverOverlayModifier<Overlay: View>: ViewModifier {
     func body(content: Content) -> some View {
         ZStack(alignment: alignment) {
             content
-            overlay(isHovering)
+            overlay(platformSupportsHover ? isHovering : true)
                 .padding(padding)
         }
+        #if os(macOS)
         .onHover { isHovering = $0 }
+        #endif
     }
 }
 
@@ -32,8 +33,7 @@ struct HoverCopyButton: View {
     var body: some View {
         if isVisible || copied {
             Button {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(text(), forType: .string)
+                copyToPasteboard(text())
                 copied = true
                 resetTask?.cancel()
                 resetTask = Task { @MainActor in

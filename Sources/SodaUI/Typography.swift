@@ -1,4 +1,8 @@
+#if canImport(AppKit)
 import AppKit
+#elseif canImport(UIKit)
+import UIKit
+#endif
 import CoreText
 import SodaCore
 import SwiftUI
@@ -65,13 +69,19 @@ public struct Typography: Sendable, Equatable {
 
     // MARK: - Curated font discovery & fallback
 
-    /// Snapshot of installed font family names, captured once on first lookup so `body` never
-    /// queries `NSFontManager.shared.availableFontFamilies` repeatedly on `@MainActor`.
+    #if canImport(AppKit)
+    private typealias PlatformFont = NSFont
+    public typealias PlatformFontDescriptor = NSFontDescriptor
     private static let cachedInstalledFamilies: Set<String> = Set(NSFontManager.shared.availableFontFamilies)
+    #elseif canImport(UIKit)
+    private typealias PlatformFont = UIFont
+    public typealias PlatformFontDescriptor = UIFontDescriptor
+    private static let cachedInstalledFamilies: Set<String> = Set(UIFont.familyNames)
+    #endif
 
-    // NSCache is documented thread-safe; NSFont instances are immutable once created.
-    private nonisolated(unsafe) static let codeFontCache: NSCache<NSString, NSFont> = {
-        let cache = NSCache<NSString, NSFont>()
+    // NSCache is documented thread-safe; platform font instances are immutable once created.
+    private nonisolated(unsafe) static let codeFontCache: NSCache<NSString, PlatformFont> = {
+        let cache = NSCache<NSString, PlatformFont>()
         cache.countLimit = 64
         return cache
     }()
@@ -147,17 +157,23 @@ public struct Typography: Sendable, Equatable {
         proseFont(size: headingSize(level: level, scale: scale), weight: level <= 2 ? .bold : .semibold)
     }
 
-    public func codeFontDescriptor(size: CGFloat) -> NSFontDescriptor {
+    public func codeFontDescriptor(size: CGFloat) -> PlatformFontDescriptor {
         let resolved = Self.resolvedMonoFont(monoFontName)
-        let base: NSFont
+        let base: PlatformFont
         if resolved == Self.defaultMonoFont {
-            base = NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
+            base = PlatformFont.monospacedSystemFont(ofSize: size, weight: .regular)
         } else {
+            #if canImport(AppKit)
             // weight 5 is AppKit's regular weight; family lookup handles fonts whose PostScript name differs.
             base = NSFontManager.shared.font(withFamily: resolved, traits: [], weight: 5, size: size)
                 ?? NSFont(name: resolved, size: size)
                 ?? NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
+            #elseif canImport(UIKit)
+            base = UIFont(name: resolved, size: size)
+                ?? UIFont.monospacedSystemFont(ofSize: size, weight: .regular)
+            #endif
         }
+        #if canImport(AppKit)
         let features: [[NSFontDescriptor.FeatureKey: Int]] = [
             [
                 .typeIdentifier: kLigaturesType,
@@ -169,21 +185,44 @@ public struct Typography: Sendable, Equatable {
             ]
         ]
         return base.fontDescriptor.addingAttributes([.featureSettings: features])
+        #elseif canImport(UIKit)
+        let features: [[UIFontDescriptor.FeatureKey: Int]] = [
+            [
+                .type: kLigaturesType,
+                .selector: codeLigatures ? kCommonLigaturesOnSelector : kCommonLigaturesOffSelector
+            ],
+            [
+                .type: kContextualAlternatesType,
+                .selector: codeLigatures ? kContextualAlternatesOnSelector : kContextualAlternatesOffSelector
+            ]
+        ]
+        return base.fontDescriptor.addingAttributes([.featureSettings: features])
+        #endif
     }
 
-    public func codeNSFont(size: CGFloat) -> NSFont {
+    private func codePlatformFont(size: CGFloat) -> PlatformFont {
         let key = "\(monoFontName):\(codeLigatures):\(Int((size * 100).rounded()))" as NSString
         if let cached = Self.codeFontCache.object(forKey: key) {
             return cached
         }
         let descriptor = codeFontDescriptor(size: size)
+        #if canImport(AppKit)
         let font = NSFont(descriptor: descriptor, size: size) ?? NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
+        #elseif canImport(UIKit)
+        let font = UIFont(descriptor: descriptor, size: size)
+        #endif
         Self.codeFontCache.setObject(font, forKey: key)
         return font
     }
 
+    #if canImport(AppKit)
+    public func codeNSFont(size: CGFloat) -> NSFont {
+        codePlatformFont(size: size)
+    }
+    #endif
+
     public func codeFont(size: CGFloat) -> Font {
-        Font(codeNSFont(size: size) as CTFont)
+        Font(codePlatformFont(size: size) as CTFont)
     }
 
     public func codeFont(scale: Double) -> Font {

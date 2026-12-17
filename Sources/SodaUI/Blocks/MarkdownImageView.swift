@@ -1,18 +1,17 @@
-import AppKit
 import ImageIO
 import SodaCore
 import SwiftUI
 
 private enum LocalImageCache {
-    // NSCache is documented thread-safe; NSImage backed by decoded CGImage is read-only here.
-    nonisolated(unsafe) static let shared: NSCache<NSURL, NSImage> = {
-        let cache = NSCache<NSURL, NSImage>()
+    // NSCache is documented thread-safe; images backed by decoded CGImage are read-only here.
+    nonisolated(unsafe) static let shared: NSCache<NSURL, PlatformImage> = {
+        let cache = NSCache<NSURL, PlatformImage>()
         cache.countLimit = 48
         cache.totalCostLimit = 64 * 1024 * 1024
         return cache
     }()
 
-    nonisolated static func load(from url: URL, maxPixelDimension: Int = 2400) -> NSImage? {
+    nonisolated static func load(from url: URL, maxPixelDimension: Int = 2400) -> PlatformImage? {
         let key = url as NSURL
         if let cached = shared.object(forKey: key) {
             return cached
@@ -30,7 +29,7 @@ private enum LocalImageCache {
         guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
             return nil
         }
-        let image = NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
+        let image = makePlatformImage(cgImage: cgImage)
         shared.setObject(image, forKey: key, cost: cgImage.bytesPerRow * cgImage.height)
         return image
     }
@@ -41,7 +40,7 @@ struct MarkdownImageView: View {
     let alt: String
 
     @Environment(\.reader) private var reader
-    @State private var loadedImage: NSImage?
+    @State private var loadedImage: PlatformImage?
     @State private var loadFailed = false
 
     private var palette: ThemePalette { reader.palette }
@@ -65,8 +64,8 @@ struct MarkdownImageView: View {
                             .frame(height: 80)
                     }
                 }
-            } else if let nsImage = loadedImage {
-                Image(nsImage: nsImage)
+            } else if let image = loadedImage {
+                Image(platformImage: image)
                     .resizable()
                     .scaledToFit()
                     .clipShape(RoundedRectangle(cornerRadius: 6))
@@ -102,7 +101,7 @@ struct MarkdownImageView: View {
         return scheme == "http" || scheme == "https"
     }
 
-    nonisolated private func loadOffMain(_ url: URL) async -> NSImage? {
+    nonisolated private func loadOffMain(_ url: URL) async -> PlatformImage? {
         let worker = Task.detached(priority: .userInitiated) {
             LocalImageCache.load(from: url)
         }
