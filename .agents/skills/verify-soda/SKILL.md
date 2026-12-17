@@ -13,7 +13,7 @@ Verify the real macOS `dist/Soda.app` bundle and `SodaCore` contracts using a ru
 
 ## Prerequisites
 
-- macOS 15+ with Swift toolchain installed (`swift --version`).
+- macOS 26+ with Swift toolchain installed (`swift --version`).
 - Repo root exported as `REPO="$(git rev-parse --show-toplevel)"` (run from inside your clone).
 - **For GUI window checks and screenshots:** an **unlocked desktop GUI session** (not a locked/loginwindow or headless session), plus macOS **Accessibility** permission (for `osascript` System Events window title/menu checks) and **Screen Recording** permission (for `screencapture`). Record any missing session/permission as an unverified condition rather than skipping the step silently.
 

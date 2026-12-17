@@ -6,7 +6,7 @@ Built with SwiftUI, AppKit, and `swift-markdown`. Inspired by ColaMD, without El
 
 ## Requirements
 
-- macOS 15 or later
+- macOS 26 (Tahoe) or later
 - Swift 6 / Xcode (for building from source)
 
 ## Features

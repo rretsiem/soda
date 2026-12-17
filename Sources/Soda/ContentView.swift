@@ -257,12 +257,12 @@ struct ContentView: View {
             .font(.system(size: 12, weight: .medium))
             .foregroundStyle(palette.secondaryText)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 14)
         .padding(.vertical, 8)
-        .background(palette.codeBackground)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(palette.border).frame(height: 1)
-        }
+        .frame(maxWidth: 420)
+        .glassEffect(.regular, in: .capsule)
+        .padding(.top, 10)
+        .padding(.bottom, 4)
     }
 
     private var outlineInspector: some View {
