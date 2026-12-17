@@ -26,4 +26,11 @@ struct SyntaxHighlighterTests {
         let unknown = "plain text 123"
         #expect(SyntaxHighlighter.highlight(unknown, language: "unknown") == [SyntaxToken(text: unknown, kind: .plain)])
     }
+
+    @Test("HTML highlighter does not catastrophically backtrack on unclosed backslash-heavy quotes")
+    func htmlHighlighterAvoidsBacktracking() {
+        let evil = "<div title=\"" + String(repeating: "\\", count: 60)
+        let tokens = SyntaxHighlighter.highlight(evil, language: "html")
+        #expect(tokens.map(\.text).joined() == evil)
+    }
 }

@@ -90,7 +90,7 @@ test -x "$REPO/dist/Soda.app/Contents/MacOS/Soda" && echo "OK: binary executable
 test -f "$REPO/dist/Soda.app/Contents/Resources/Soda_SodaUI.bundle/Contents/Resources/mermaid.min.js" && echo "OK: mermaid.min.js bundled" | tee -a "$EVIDENCE_DIR/doctor.log"
 test -f "$RUN_DIR/sample.md" && echo "OK: fixture exists" | tee -a "$EVIDENCE_DIR/doctor.log"
 kill -0 "$SODA_PID" 2>/dev/null && echo "OK: Soda PID $SODA_PID running" | tee -a "$EVIDENCE_DIR/doctor.log"
-test ! -s "$EVIDENCE_DIR/stderr.log" && echo "OK: stderr empty" | tee -a "$EVIDENCE_DIR/doctor.log" || (echo "WARN: stderr non-empty" | tee -a "$EVIDENCE_DIR/doctor.log"; cat "$EVIDENCE_DIR/stderr.log")
+ls -t ~/Library/Logs/DiagnosticReports/Soda-*.ips 2>/dev/null | head -n 3 | tee -a "$EVIDENCE_DIR/doctor.log" || true
 ```
 
 If `SODA_PID` is dead or wedged, run **Cleanup** for that PID and repeat **Launch**.
@@ -104,9 +104,9 @@ If `SODA_PID` is dead or wedged, run **Cleanup** for that PID and repeat **Launc
 2. Pick one or more mapped journeys in [features/README.md](features/README.md) and execute every step.
 3. Window screenshot capture (uses `CGWindowListCopyWindowInfo` — no Accessibility permission required; requires Screen Recording permission):
    ```bash
-   WIN_ID="$(swift -e "import CoreGraphics; import Foundation; let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []; if let w = list.first(where: { (\$0[kCGWindowOwnerPID as String] as? Int) == $SODA_PID && (\$0[kCGWindowLayer as String] as? Int) == 0 && (\$0[kCGWindowName as String] as? String ?? \"\").contains(\"sample\") }) { print(w[kCGWindowNumber as String] ?? \"\") }")"
+   WIN_ID="$(swift -e "import CoreGraphics; import Foundation; let list = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []; let matches = list.filter { (\$0[kCGWindowOwnerPID as String] as? Int) == $SODA_PID && (\$0[kCGWindowLayer as String] as? Int) == 0 && (\$0[kCGWindowIsOnscreen as String] as? Int) == 1 && ((\$0[kCGWindowBounds as String] as? [String: Double])?[\"Width\"] ?? 0) > 400 && ((\$0[kCGWindowBounds as String] as? [String: Double])?[\"Height\"] ?? 0) > 300 }; if let w = matches.first(where: { (\$0[kCGWindowName as String] as? String ?? \"\").contains(\"sample\") }) ?? matches.first { print(w[kCGWindowNumber as String] ?? \"\") }")"
    if [ -n "$WIN_ID" ]; then
-     screencapture -l "$WIN_ID" -o "$EVIDENCE_DIR/soda-window.png" 2>"$EVIDENCE_DIR/screencapture.err" || true
+     screencapture -l "$WIN_ID" -o -x "$EVIDENCE_DIR/soda-window.png" 2>"$EVIDENCE_DIR/screencapture.err" || true
    fi
    ```
    If `WIN_ID` is empty or `screencapture` fails, keep the `.err` file as evidence and report the missing macOS permission.
