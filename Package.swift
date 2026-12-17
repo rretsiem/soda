@@ -7,7 +7,6 @@ let package = Package(
         .macOS(.v26)
     ],
     products: [
-        .executable(name: "Soda", targets: ["Soda"]),
         .library(name: "SodaCore", targets: ["SodaCore"]),
         .library(name: "SodaUI", targets: ["SodaUI"])
     ],
@@ -27,10 +26,6 @@ let package = Package(
             resources: [
                 .copy("Resources/mermaid.min.js")
             ]
-        ),
-        .executableTarget(
-            name: "Soda",
-            dependencies: ["SodaCore", "SodaUI"]
         ),
         .testTarget(
             name: "SodaCoreTests",

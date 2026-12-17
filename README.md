@@ -8,6 +8,7 @@ Built with SwiftUI, AppKit, and `swift-markdown`. Inspired by ColaMD, without El
 
 - macOS 26 (Tahoe) or later
 - Swift 6 / Xcode (for building from source)
+- [XcodeGen](https://github.com/yonaskolb/XcodeGen) for building the `.app` bundle (`brew install xcodegen`)
 
 ## Features
 
