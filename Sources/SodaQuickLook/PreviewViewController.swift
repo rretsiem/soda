@@ -10,10 +10,18 @@ final class PreviewViewController: NSViewController, QLPreviewingController {
     }
 
     func preparePreviewOfFile(at url: URL) async throws {
-        let parsed = try await Task.detached(priority: .userInitiated) {
+        let worker = Task.detached(priority: .userInitiated) {
+            try Task.checkCancellation()
             let source = try Self.readMarkdown(at: url)
+            try Task.checkCancellation()
             return ParsedMarkdown.parse(source)
-        }.value
+        }
+        let parsed = try await withTaskCancellationHandler {
+            try await worker.value
+        } onCancel: {
+            worker.cancel()
+        }
+        try Task.checkCancellation()
 
         let hostingView = NSHostingView(rootView: QuickLookMarkdownView(parsed: parsed))
         hostingView.translatesAutoresizingMaskIntoConstraints = false
@@ -70,11 +78,15 @@ final class PreviewViewController: NSViewController, QLPreviewingController {
 private struct QuickLookMarkdownView: View {
     let parsed: ParsedMarkdown
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
 
     var body: some View {
+        let scheme = SchemeKind(colorScheme)
+        let basePalette = SodaTheme.default.palette(for: scheme)
         let context = ReaderContext(
             theme: .default,
-            scheme: SchemeKind(colorScheme),
+            scheme: scheme,
+            palette: colorSchemeContrast == .increased ? basePalette.increasedContrast : basePalette,
             baseDirectory: nil,
             mermaidEnabled: false,
             onToggleCheckbox: nil

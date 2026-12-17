@@ -36,7 +36,8 @@ extension WindowModel {
                 open(fileURL)
                 return .handled
             }
-            if OpenTarget.canonical(fileURL) == session.currentFile {
+            let canonicalFile = OpenTarget.canonical(fileURL)
+            if canonicalFile == session.currentFile {
                 pendingAnchor = nil
                 if let anchor,
                    let targetID = LinkResolver.headingID(forAnchor: anchor, in: session.parsed.outline) {
@@ -44,12 +45,12 @@ extension WindowModel {
                 }
                 return .handled
             }
-            pendingAnchor = anchor
-            if isInsideRootFolder(fileURL) {
-                session.selectSidebarFile(fileURL)
+            if isInsideRootFolder(canonicalFile) {
+                session.selectSidebarFile(canonicalFile)
             } else {
-                open(fileURL)
+                open(canonicalFile)
             }
+            pendingAnchor = anchor
             return .handled
 
         case .otherFile(let fileURL):

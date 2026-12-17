@@ -18,18 +18,24 @@ struct ReadingPane: View {
     @AppStorage(AppSettings.autoFollow) private var defaultAutoFollow: Bool = AppSettings.defaultAutoFollow
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Non-observable box for scroll bookkeeping so updating these never invalidates `ReadingPane.body`.
+    @MainActor
+    private final class ScrollTracker {
+        var anchoredBlockID: String?
+        var lastObservedFile: URL?
+        var isNearBottom = true
+    }
+
     @State private var scrollPosition = ScrollPosition(idType: String.self)
-    @State private var anchoredBlockID: String?
-    @State private var lastObservedFile: URL?
+    @State private var scrollTracker = ScrollTracker()
     @State private var pillChange: ChangeSet?
     @State private var pillDismissDeferred = false
     @State private var highlightChange: ChangeSet?
-    @State private var isNearBottom = true
     @State private var summarizer = ChangeSummarizer()
 
     private struct FindSnapshot: Equatable {
         let query: String
-        let blocks: [MarkdownBlock]
+        let parseRevision: UInt64
     }
 
     private var fontStyle: SodaFontStyle {
@@ -67,6 +73,8 @@ struct ReadingPane: View {
             fontScale: fontScale,
             baseDirectory: session.baseDirectory,
             mermaidEnabled: true,
+            findQuery: query,
+            activeFindMatch: activeMatch,
             onToggleCheckbox: onToggle,
             highlight: { input, runID in
                 ReadingPane.highlightMatches(
@@ -122,16 +130,16 @@ struct ReadingPane: View {
                 .onScrollGeometryChange(for: Bool.self) { geometry in
                     geometry.contentSize.height - geometry.contentOffset.y - geometry.containerSize.height <= 40
                 } action: { _, nearBottom in
-                    isNearBottom = nearBottom
-                    if nearBottom && model.autoFollow.pausedByUser {
-                        model.autoFollow.pausedByUser = false
-                    }
+                    scrollTracker.isNearBottom = nearBottom
                 }
                 .onScrollPhaseChange { oldPhase, newPhase in
-                    // Ignore programmatic scrolls; only pause/resume on user-driven scrolls.
-                    let wasUserScroll = oldPhase == .interacting || oldPhase == .decelerating
-                    if wasUserScroll && newPhase == .idle {
-                        model.autoFollow.pausedByUser = !isNearBottom
+                    // Pause immediately when the user grabs the scroll view; only auto-resume once a user scroll settles near the bottom.
+                    if newPhase == .interacting {
+                        if !model.autoFollow.pausedByUser {
+                            model.autoFollow.pausedByUser = true
+                        }
+                    } else if (oldPhase == .interacting || oldPhase == .decelerating) && newPhase == .idle {
+                        model.autoFollow.pausedByUser = !scrollTracker.isNearBottom
                     }
                 }
                 .overlay(alignment: .top) {
@@ -176,16 +184,19 @@ struct ReadingPane: View {
             }
         }
         .onAppear {
-            lastObservedFile = model.session.currentFile
+            if model.session.parseRevision > 0 {
+                scrollTracker.lastObservedFile = model.session.currentFile
+            }
         }
         .onChange(of: scrollPosition.viewID(type: String.self)) { _, newID in
             if let newID {
-                anchoredBlockID = newID
+                scrollTracker.anchoredBlockID = newID
             }
         }
-        .onChange(of: model.session.currentFile) { _, newFile in
-            lastObservedFile = newFile
-            anchoredBlockID = nil
+        .onChange(of: model.session.currentFile) { _, _ in
+            // Leave lastObservedFile unchanged until the new file's parsed content actually arrives.
+            scrollTracker.anchoredBlockID = nil
+            scrollTracker.isNearBottom = true
             pillChange = nil
             pillDismissDeferred = false
             highlightChange = nil
@@ -231,19 +242,28 @@ struct ReadingPane: View {
                 model.find.clearMatches()
             }
         }
-        .task(id: FindSnapshot(query: model.find.query, blocks: model.session.parsed.blocks)) {
+        .task(id: FindSnapshot(
+            query: model.find.query,
+            parseRevision: model.find.query.isEmpty ? 0 : model.session.parseRevision
+        )) {
             let query = model.find.query
             guard !query.isEmpty else {
                 model.find.clearMatches()
                 return
             }
+            let revision = model.session.parseRevision
             let blocks = model.session.parsed.blocks
-            let matches = await Task.detached(priority: .userInitiated) {
+            let worker = Task.detached(priority: .userInitiated) {
                 FindMatcher.matches(in: blocks, query: query)
-            }.value
+            }
+            let matches = await withTaskCancellationHandler {
+                await worker.value
+            } onCancel: {
+                worker.cancel()
+            }
             guard !Task.isCancelled,
                   model.find.query == query,
-                  model.session.parsed.blocks == blocks else { return }
+                  model.session.parseRevision == revision else { return }
             model.find.applyMatches(matches)
         }
         .onChange(of: summarizer.showPopover) { _, isPresented in
@@ -252,19 +272,20 @@ struct ReadingPane: View {
             }
         }
         .onChange(of: model.session.parsed) { oldParsed, newParsed in
-            if let anchor = model.pendingAnchor,
-               let headingID = LinkResolver.headingID(forAnchor: anchor, in: newParsed.outline) {
+            if let anchor = model.pendingAnchor {
                 model.pendingAnchor = nil
-                lastObservedFile = model.session.currentFile
-                anchoredBlockID = headingID
-                scrollTo(headingID, anchor: .top)
-                return
+                if let headingID = LinkResolver.headingID(forAnchor: anchor, in: newParsed.outline) {
+                    scrollTracker.lastObservedFile = model.session.currentFile
+                    scrollTracker.anchoredBlockID = headingID
+                    scrollTo(headingID, anchor: .top)
+                    return
+                }
             }
 
             let currentFile = model.session.currentFile
-            guard currentFile != nil, currentFile == lastObservedFile else {
-                lastObservedFile = currentFile
-                anchoredBlockID = nil
+            guard currentFile != nil, currentFile == scrollTracker.lastObservedFile else {
+                scrollTracker.lastObservedFile = currentFile
+                scrollTracker.anchoredBlockID = nil
                 scrollWithoutAnimation {
                     scrollPosition.scrollTo(edge: .top)
                 }
@@ -274,12 +295,12 @@ struct ReadingPane: View {
             // If the anchored block was replaced in place (e.g. streaming rewrite),
             // stay on the block at the same index without animating.
             if !model.autoFollow.isEffective(defaultEnabled: defaultAutoFollow),
-               let anchorID = scrollPosition.viewID(type: String.self) ?? anchoredBlockID,
+               let anchorID = scrollPosition.viewID(type: String.self) ?? scrollTracker.anchoredBlockID,
                let oldIndex = oldParsed.blocks.firstIndex(where: { $0.id == anchorID }),
                !newParsed.blocks.contains(where: { $0.id == anchorID }),
                !newParsed.blocks.isEmpty {
                 let fallbackID = newParsed.blocks[min(oldIndex, newParsed.blocks.count - 1)].id
-                anchoredBlockID = fallbackID
+                scrollTracker.anchoredBlockID = fallbackID
                 scrollWithoutAnimation {
                     scrollPosition.scrollTo(id: fallbackID, anchor: .top)
                 }

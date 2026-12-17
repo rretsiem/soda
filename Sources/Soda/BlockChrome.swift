@@ -14,7 +14,7 @@ struct BlockChrome: ViewModifier {
     @State private var isHovered = false
     @State private var isButtonHovered = false
     @State private var isPopoverPresented = false
-    @State private var editingComment: ReviewComment?
+    @State private var editingCommentID: String?
 
     func body(content: Content) -> some View {
         let comments = model.review.comments(for: block.id)
@@ -59,31 +59,43 @@ struct BlockChrome: ViewModifier {
                         .alignmentGuide(.trailing) { $0[.leading] }
                         .onHover { isButtonHovered = $0 }
                         .popover(isPresented: $isPopoverPresented, arrowEdge: .trailing) {
+                            let currentEditing = editingCommentID.flatMap { id in
+                                model.review.comments.first(where: { $0.id == id })
+                            }
                             ReviewCommentPopover(
-                                initialText: editingComment?.text ?? "",
-                                isEditing: editingComment != nil,
+                                initialText: currentEditing?.text ?? "",
+                                isEditing: editingCommentID != nil,
                                 onSave: { draft in
-                                    if let existing = editingComment {
-                                        model.review.updateComment(existing, text: draft, in: model.session)
+                                    if let id = editingCommentID {
+                                        if let fresh = model.review.comments.first(where: { $0.id == id }) {
+                                            model.review.updateComment(fresh, text: draft, in: model.session)
+                                        }
                                     } else {
                                         model.review.addComment(draft, for: block.id, in: model.session)
                                     }
                                     isPopoverPresented = false
-                                    editingComment = nil
+                                    editingCommentID = nil
                                 },
-                                onResolve: editingComment.map { existing in
+                                onResolve: editingCommentID.map { id in
                                     {
-                                        model.review.resolveComment(existing, in: model.session)
+                                        if let fresh = model.review.comments.first(where: { $0.id == id }) {
+                                            model.review.resolveComment(fresh, in: model.session)
+                                        }
                                         isPopoverPresented = false
-                                        editingComment = nil
+                                        editingCommentID = nil
                                     }
                                 },
                                 onCancel: {
                                     isPopoverPresented = false
-                                    editingComment = nil
+                                    editingCommentID = nil
                                 }
                             )
-                            .id(editingComment?.id ?? "new-\(block.id)")
+                            .id(editingCommentID ?? "new-\(block.id)")
+                        }
+                        .onChange(of: isPopoverPresented) { _, presented in
+                            if !presented {
+                                editingCommentID = nil
+                            }
                         }
                     }
                 }
@@ -135,7 +147,7 @@ struct BlockChrome: ViewModifier {
     }
 
     private func openEditor(for comment: ReviewComment?) {
-        editingComment = comment
+        editingCommentID = comment?.id
         isPopoverPresented = true
     }
 

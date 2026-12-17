@@ -63,10 +63,13 @@ public enum FindMatcher {
                 let lang = language?.lowercased() ?? ""
                 if lang == "mermaid" { continue }
                 if lang == "diff" || lang == "patch" {
-                    let tokens = SyntaxHighlighter.highlight(code, language: language)
-                    for (offset, token) in tokens.enumerated() {
-                        let display = token.text.hasSuffix("\n") ? String(token.text.dropLast()) : token.text
-                        let lineText = display.isEmpty ? " " : display
+                    let scalars = code.unicodeScalars
+                    var start = scalars.startIndex
+                    var offset = 0
+                    while start < scalars.endIndex {
+                        let lineEnd = scalars[start...].firstIndex(of: "\n")
+                        let displayEnd = lineEnd ?? scalars.endIndex
+                        let lineText = start == displayEnd ? " " : String(scalars[start..<displayEnd])
                         appendMatches(
                             in: lineText,
                             blockID: scrollBlockID,
@@ -74,6 +77,8 @@ public enum FindMatcher {
                             query: query,
                             into: &results
                         )
+                        start = lineEnd.map { scalars.index(after: $0) } ?? scalars.endIndex
+                        offset += 1
                     }
                 } else {
                     appendMatches(
@@ -128,10 +133,22 @@ public enum FindMatcher {
         query: String,
         into results: inout [FindMatch]
     ) {
-        let count = ranges(in: text, query: query).count
-        guard count > 0 else { return }
-        for ordinal in 0..<count {
+        guard !query.isEmpty, !text.isEmpty else { return }
+        var searchStart = text.startIndex
+        var ordinal = 0
+        while searchStart < text.endIndex,
+              let range = text.range(
+                  of: query,
+                  options: [.caseInsensitive, .diacriticInsensitive],
+                  range: searchStart..<text.endIndex
+              ) {
+            if range.isEmpty {
+                searchStart = text.index(after: range.upperBound)
+                continue
+            }
             results.append(FindMatch(blockID: blockID, runID: runID, ordinalInRun: ordinal))
+            ordinal += 1
+            searchStart = range.upperBound
         }
     }
 }

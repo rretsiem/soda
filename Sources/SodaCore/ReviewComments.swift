@@ -44,6 +44,7 @@ public enum ReviewComments {
         from source: String,
         sourceLines: [String: ClosedRange<Int>]
     ) -> [ReviewComment] {
+        guard source.contains("<!--") else { return [] }
         let lines = splitLines(in: source)
         guard !lines.isEmpty else { return [] }
 
@@ -55,6 +56,13 @@ public enum ReviewComments {
                 return lhs.value.lowerBound < rhs.value.lowerBound
             }
             return lhs.key < rhs.key
+        }
+        var blockCursor = 0
+        func nearestBlockID(before lineNumber: Int) -> String? {
+            while blockCursor < sortedBlocks.count, sortedBlocks[blockCursor].value.upperBound < lineNumber {
+                blockCursor += 1
+            }
+            return blockCursor > 0 ? sortedBlocks[blockCursor - 1].key : nil
         }
 
         var results: [ReviewComment] = []
@@ -89,7 +97,7 @@ public enum ReviewComments {
                 if trailing.trimmingCharacters(in: .whitespaces).isEmpty,
                    let body = parseInnerBody(afterOpen[..<closeRange.lowerBound]) {
                     let lineRange = line.number...line.number
-                    let blockID = sortedBlocks.last(where: { $0.value.upperBound < line.number })?.key
+                    let blockID = nearestBlockID(before: line.number)
                     results.append(
                         ReviewComment(
                             id: "soda-\(line.number)-\(line.number)",
@@ -131,7 +139,7 @@ public enum ReviewComments {
                     if let body = parseInnerBody(joined[...]) {
                         let startLine = lines[index].number
                         let endLine = lines[endIndex].number
-                        let blockID = sortedBlocks.last(where: { $0.value.upperBound < startLine })?.key
+                        let blockID = nearestBlockID(before: startLine)
                         results.append(
                             ReviewComment(
                                 id: "soda-\(startLine)-\(endLine)",
@@ -168,10 +176,11 @@ public enum ReviewComments {
     }
 
     /// Replaces `comment`'s line range with a sanitized single-line `<!-- soda: ... -->` comment.
+    /// Returns `nil` if the range is out of bounds or no longer contains that exact Soda comment.
     public static func update(comment: ReviewComment, newText: String, in source: String) -> String? {
         guard comment.lineRange.lowerBound >= 1, let formatted = formatComment(newText) else { return nil }
         let lines = splitLines(in: source)
-        guard comment.lineRange.upperBound <= lines.count else { return nil }
+        guard matches(comment, in: lines, source: source) else { return nil }
 
         let first = lines[comment.lineRange.lowerBound - 1]
         let last = lines[comment.lineRange.upperBound - 1]
@@ -181,36 +190,55 @@ public enum ReviewComments {
     }
 
     /// Removes `comment`'s line range cleanly, preserving surrounding line endings.
+    /// Returns `nil` if the range is out of bounds or no longer contains that exact Soda comment.
     public static func remove(comment: ReviewComment, in source: String) -> String? {
         guard comment.lineRange.lowerBound >= 1 else { return nil }
         let lines = splitLines(in: source)
-        guard comment.lineRange.upperBound <= lines.count else { return nil }
-
-        let first = lines[comment.lineRange.lowerBound - 1]
-        let last = lines[comment.lineRange.upperBound - 1]
-        let removalStart: String.Index
-        if last.ending.isEmpty && comment.lineRange.lowerBound > 1 {
-            // Drop the preceding line's newline so removing a final comment without trailing newline round-trips.
-            removalStart = lines[comment.lineRange.lowerBound - 2].contentEnd
-        } else {
-            removalStart = first.start
-        }
+        guard matches(comment, in: lines, source: source) else { return nil }
 
         var updated = source
-        updated.replaceSubrange(removalStart..<last.end, with: "")
+        applyRemoval(range: comment.lineRange, lines: lines, to: &updated)
         return updated
     }
 
-    /// Removes all Soda review comments from bottom to top, leaving unrelated HTML comments intact.
+    /// Removes all Soda review comments from bottom to top in a single split pass,
+    /// leaving unrelated HTML comments intact.
     public static func removeAll(in source: String, sourceLines: [String: ClosedRange<Int>]) -> String {
         let comments = extract(from: source, sourceLines: sourceLines)
+        guard !comments.isEmpty else { return source }
+        let lines = splitLines(in: source)
         var updated = source
         for comment in comments.reversed() {
-            if let next = remove(comment: comment, in: updated) {
-                updated = next
-            }
+            applyRemoval(range: comment.lineRange, lines: lines, to: &updated)
         }
         return updated
+    }
+
+    private static func matches(_ comment: ReviewComment, in lines: [SourceLine], source: String) -> Bool {
+        guard comment.lineRange.lowerBound >= 1, comment.lineRange.upperBound <= lines.count else { return false }
+        let first = lines[comment.lineRange.lowerBound - 1]
+        let last = lines[comment.lineRange.upperBound - 1]
+        let slice = String(source[first.start..<last.contentEnd])
+        let trimmed = slice.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix("<!--") else { return false }
+        let afterOpen = trimmed.dropFirst(4)
+        guard afterOpen.hasSuffix("-->") else { return false }
+        let inner = afterOpen.dropLast(3)
+        guard !inner.contains("-->") else { return false }
+        return parseInnerBody(inner) == comment.text
+    }
+
+    private static func applyRemoval(range: ClosedRange<Int>, lines: [SourceLine], to updated: inout String) {
+        let first = lines[range.lowerBound - 1]
+        let last = lines[range.upperBound - 1]
+        let removalStart: String.Index
+        if last.ending.isEmpty && range.lowerBound > 1 {
+            // Drop the preceding line's newline so removing a final comment without trailing newline round-trips.
+            removalStart = lines[range.lowerBound - 2].contentEnd
+        } else {
+            removalStart = first.start
+        }
+        updated.replaceSubrange(removalStart..<last.end, with: "")
     }
 
     private static func formatComment(_ text: String) -> String? {

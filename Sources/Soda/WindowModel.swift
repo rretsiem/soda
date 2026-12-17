@@ -23,7 +23,8 @@ final class WindowModel {
     var pendingAnchor: String?
 
     func open(_ url: URL) {
-        let openedFolder = session.open(OpenTarget.canonical(url))
+        pendingAnchor = nil
+        let openedFolder = session.open(url)
         if openedFolder {
             columnVisibility = .all
         }
@@ -57,8 +58,11 @@ final class WindowModel {
             UTType(filenameExtension: "markdown") ?? .plainText,
             .folder
         ]
-        if panel.runModal() == .OK, let url = panel.url {
-            open(url)
+        panel.begin { [weak self] response in
+            guard response == .OK, let url = panel.url else { return }
+            Task { @MainActor [weak self] in
+                self?.open(url)
+            }
         }
     }
 

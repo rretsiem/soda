@@ -212,18 +212,17 @@ public struct OKFMetadata: Sendable, Equatable {
         return items
     }
 
+    private static let isoFractional = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+    private static let isoStandard = Date.ISO8601FormatStyle(includingFractionalSeconds: false)
+    private static let isoDateOnly = Date.ISO8601FormatStyle.iso8601.year().month().day()
+
     private static func parseDate(_ value: String) -> Date? {
         let trimmed = stripMatchingQuotes(value.trimmingCharacters(in: .whitespacesAndNewlines))
         guard !trimmed.isEmpty else { return nil }
 
-        let fractional = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
-        if let date = try? fractional.parse(trimmed) { return date }
-
-        let standard = Date.ISO8601FormatStyle(includingFractionalSeconds: false)
-        if let date = try? standard.parse(trimmed) { return date }
-
-        let dateOnly = Date.ISO8601FormatStyle.iso8601.year().month().day()
-        return try? dateOnly.parse(trimmed)
+        if let date = try? isoFractional.parse(trimmed) { return date }
+        if let date = try? isoStandard.parse(trimmed) { return date }
+        return try? isoDateOnly.parse(trimmed)
     }
 
     private static func stripMatchingQuotes(_ value: String) -> String {

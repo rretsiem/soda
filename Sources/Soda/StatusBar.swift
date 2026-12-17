@@ -11,7 +11,8 @@ struct StatusBar: View {
 
     private struct FileSnapshot: Equatable {
         let file: URL
-        let source: String
+        let parseRevision: UInt64
+        let savedRevision: UInt64
     }
 
     var body: some View {
@@ -55,16 +56,21 @@ struct StatusBar: View {
                     .fill(palette.border.color)
                     .frame(height: 0.5)
             }
-            .task(id: FileSnapshot(file: file, source: session.rawSource)) {
+            .task(id: FileSnapshot(file: file, parseRevision: session.parseRevision, savedRevision: session.lastSavedRevision)) {
                 let source = session.rawSource
-                let (count, modified) = await Task.detached(priority: .utility) {
+                let worker = Task.detached(priority: .utility) { () -> (Int, Date?) in
                     let (_, bodyText) = Frontmatter.split(source)
                     let count = WordCount.count(bodyText)
                     var refreshed = file
                     refreshed.removeCachedResourceValue(forKey: .contentModificationDateKey)
                     let modified = try? refreshed.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
                     return (count, modified)
-                }.value
+                }
+                let (count, modified) = await withTaskCancellationHandler {
+                    await worker.value
+                } onCancel: {
+                    worker.cancel()
+                }
                 guard !Task.isCancelled else { return }
                 wordCount = count
                 modifiedDate = modified

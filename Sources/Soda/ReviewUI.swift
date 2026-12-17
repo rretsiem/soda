@@ -14,8 +14,7 @@ final class ReviewState {
     private var commentsByBlock: [String: [ReviewComment]] = [:]
     private var copyResetTask: Task<Void, Never>?
 
-    func sync(source: String, sourceLines: [String: ClosedRange<Int>]) {
-        let extracted = ReviewComments.extract(from: source, sourceLines: sourceLines)
+    func applyExtracted(_ extracted: [ReviewComment]) {
         comments = extracted
         commentsByBlock = Dictionary(grouping: extracted.compactMap { comment -> (String, ReviewComment)? in
             guard let blockID = comment.blockID else { return nil }
@@ -34,7 +33,6 @@ final class ReviewState {
             return
         }
         session.applyInlineEdit(updated, errorPrefix: "Could not save review comment")
-        sync(source: session.rawSource, sourceLines: session.parsed.sourceLines)
     }
 
     func updateComment(_ comment: ReviewComment, text: String, in session: DocumentSession) {
@@ -43,25 +41,24 @@ final class ReviewState {
             return
         }
         guard let updated = ReviewComments.update(comment: comment, newText: text, in: session.rawSource) else {
+            session.loadError = "That review comment changed on disk. Please reopen it to edit."
             return
         }
         session.applyInlineEdit(updated, errorPrefix: "Could not update review comment")
-        sync(source: session.rawSource, sourceLines: session.parsed.sourceLines)
     }
 
     func resolveComment(_ comment: ReviewComment, in session: DocumentSession) {
         guard let updated = ReviewComments.remove(comment: comment, in: session.rawSource) else {
+            session.loadError = "That review comment changed on disk. Please refresh before resolving."
             return
         }
         session.applyInlineEdit(updated, errorPrefix: "Could not remove review comment")
-        sync(source: session.rawSource, sourceLines: session.parsed.sourceLines)
     }
 
     func clearAll(in session: DocumentSession) {
         let updated = ReviewComments.removeAll(in: session.rawSource, sourceLines: session.parsed.sourceLines)
         guard updated != session.rawSource else { return }
         session.applyInlineEdit(updated, errorPrefix: "Could not clear review comments")
-        sync(source: session.rawSource, sourceLines: session.parsed.sourceLines)
     }
 
     func copyFeedback(from session: DocumentSession) {

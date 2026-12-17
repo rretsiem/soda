@@ -17,9 +17,16 @@ final class UpdaterController: NSObject {
 
     private var controller: SPUStandardUpdaterController?
     private var cancellable: AnyCancellable?
+    private var didAttemptStart = false
 
     private override init() {
         super.init()
+    }
+
+    /// Initializes Sparkle once, after launch so signature/XPC setup does not block the first window.
+    func startIfNeeded() {
+        guard !didAttemptStart else { return }
+        didAttemptStart = true
 
         // Skip starting Sparkle in local dev builds that do not yet embed a public EdDSA key.
         let key = (Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") as? String)?
@@ -41,6 +48,7 @@ final class UpdaterController: NSObject {
     }
 
     func checkForUpdates() {
+        startIfNeeded()
         controller?.checkForUpdates(nil)
     }
 }

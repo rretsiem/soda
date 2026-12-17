@@ -8,9 +8,10 @@ public struct FolderEntry: Identifiable, Hashable, Sendable {
     public let children: [FolderEntry]?
 
     public init(url: URL, isDirectory: Bool, children: [FolderEntry]? = nil) {
-        self.id = url.standardizedFileURL
-        self.url = url.standardizedFileURL
-        self.name = url.lastPathComponent
+        let standardized = url.standardizedFileURL
+        self.id = standardized
+        self.url = standardized
+        self.name = standardized.lastPathComponent
         self.isDirectory = isDirectory
         self.children = children
     }
@@ -32,9 +33,10 @@ public enum FolderScanner {
     }
 
     private static func scanRecursive(directory: URL, depth: Int, maxDepth: Int) -> [FolderEntry] {
-        guard depth <= maxDepth else { return [] }
+        guard depth <= maxDepth, !Task.isCancelled else { return [] }
         let fm = FileManager.default
-        let keys: [URLResourceKey] = [.isDirectoryKey, .isHiddenKey]
+        let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey, .isPackageKey]
+        let keySet = Set(keys)
         guard let urls = try? fm.contentsOfDirectory(
             at: directory,
             includingPropertiesForKeys: keys,
@@ -47,7 +49,9 @@ public enum FolderScanner {
         var files: [FolderEntry] = []
 
         for url in urls {
-            let values = try? url.resourceValues(forKeys: Set(keys))
+            guard !Task.isCancelled else { return [] }
+            let values = try? url.resourceValues(forKeys: keySet)
+            if values?.isSymbolicLink == true || values?.isPackage == true { continue }
             let isDir = values?.isDirectory ?? false
             if isDir {
                 guard !ignoredDirectories.contains(url.lastPathComponent), depth < maxDepth else { continue }

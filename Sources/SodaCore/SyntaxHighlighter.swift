@@ -25,6 +25,22 @@ public struct SyntaxToken: Sendable, Equatable {
 }
 
 public enum SyntaxHighlighter {
+    private final class CachedTokens: NSObject, @unchecked Sendable {
+        let code: String
+        let tokens: [SyntaxToken]
+        init(code: String, tokens: [SyntaxToken]) {
+            self.code = code
+            self.tokens = tokens
+        }
+    }
+
+    // NSCache is documented thread-safe for concurrent get/set across tasks.
+    private nonisolated(unsafe) static let tokenCache: NSCache<NSString, CachedTokens> = {
+        let cache = NSCache<NSString, CachedTokens>()
+        cache.countLimit = 128
+        return cache
+    }()
+
     /// Highlights a code block into ordered tokens covering the exact input string.
     public static func highlight(_ code: String, language: String?) -> [SyntaxToken] {
         guard !code.isEmpty else { return [] }
@@ -38,7 +54,14 @@ public enum SyntaxHighlighter {
             return [SyntaxToken(text: code, kind: .plain)]
         }
 
-        return tokenize(code, spec: spec)
+        let cacheKey = "\(lang):\(code.utf8.count):\(StableHash.fnv1a64Hex(code))" as NSString
+        if let cached = tokenCache.object(forKey: cacheKey), cached.code == code {
+            return cached.tokens
+        }
+
+        let tokens = tokenize(code, spec: spec)
+        tokenCache.setObject(CachedTokens(code: code, tokens: tokens), forKey: cacheKey)
+        return tokens
     }
 
     private static func highlightDiff(_ code: String) -> [SyntaxToken] {
@@ -70,30 +93,34 @@ public enum SyntaxHighlighter {
     }
 
     private static func tokenize(_ code: String, spec: LanguageSpec) -> [SyntaxToken] {
-        let nsCode = code as NSString
-        let fullRange = NSRange(location: 0, length: nsCode.length)
+        let utf16Length = code.utf16.count
+        let fullRange = NSRange(location: 0, length: utf16Length)
         let matches = spec.regex.matches(in: code, range: fullRange)
         guard !matches.isEmpty else {
             return [SyntaxToken(text: code, kind: .plain)]
         }
 
         var tokens: [SyntaxToken] = []
+        tokens.reserveCapacity(matches.count * 2 + 1)
         var cursor = 0
 
         for match in matches {
             let range = match.range
-            if range.location > cursor {
-                let plain = nsCode.substring(with: NSRange(location: cursor, length: range.location - cursor))
-                tokens.append(SyntaxToken(text: plain, kind: .plain))
+            if range.location > cursor,
+               let plainRange = Range(NSRange(location: cursor, length: range.location - cursor), in: code) {
+                tokens.append(SyntaxToken(text: String(code[plainRange]), kind: .plain))
             }
 
-            let kind = spec.kind(for: match)
-            tokens.append(SyntaxToken(text: nsCode.substring(with: range), kind: kind))
+            if let tokenRange = Range(range, in: code) {
+                let kind = spec.kind(for: match)
+                tokens.append(SyntaxToken(text: String(code[tokenRange]), kind: kind))
+            }
             cursor = range.location + range.length
         }
 
-        if cursor < nsCode.length {
-            tokens.append(SyntaxToken(text: nsCode.substring(from: cursor), kind: .plain))
+        if cursor < utf16Length,
+           let tailRange = Range(NSRange(location: cursor, length: utf16Length - cursor), in: code) {
+            tokens.append(SyntaxToken(text: String(code[tailRange]), kind: .plain))
         }
         return tokens
     }
@@ -199,7 +226,7 @@ private struct LanguageSpec: @unchecked Sendable {
         register(["html", "xml", "svg"], build(
             comment: #"<!--[\s\S]*?-->"#,
             property: #"\b[A-Za-z_:][A-Za-z0-9_.:-]*(?=\s*=)"#,
-            string: #"\"(?:\\.|[^\"])*\"|'(?:\\.|[^'])*'"#,
+            string: #"\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'"#,
             type: #"</?[A-Za-z][A-Za-z0-9:_-]*|/?> "#.trimmingCharacters(in: .whitespaces)
         ))
         register(["css", "scss"], build(

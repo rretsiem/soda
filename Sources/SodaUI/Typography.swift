@@ -65,37 +65,50 @@ public struct Typography: Sendable, Equatable {
 
     // MARK: - Curated font discovery & fallback
 
+    /// Snapshot of installed font family names, captured once on first lookup so `body` never
+    /// queries `NSFontManager.shared.availableFontFamilies` repeatedly on `@MainActor`.
+    private static let cachedInstalledFamilies: Set<String> = Set(NSFontManager.shared.availableFontFamilies)
+
+    // NSCache is documented thread-safe; NSFont instances are immutable once created.
+    private nonisolated(unsafe) static let codeFontCache: NSCache<NSString, NSFont> = {
+        let cache = NSCache<NSString, NSFont>()
+        cache.countLimit = 64
+        return cache
+    }()
+
     public static func availableBodyFonts(
-        installed: some Collection<String> = NSFontManager.shared.availableFontFamilies
+        installed: (some Collection<String>)? = Optional<[String]>.none
     ) -> [String] {
-        let installedSet = Set(installed)
+        let installedSet = installed.map(Set.init) ?? cachedInstalledFamilies
         return [defaultBodyFont, newYorkBodyFont] + curatedBodyFonts.filter { installedSet.contains($0) }
     }
 
     public static func availableMonoFonts(
-        installed: some Collection<String> = NSFontManager.shared.availableFontFamilies
+        installed: (some Collection<String>)? = Optional<[String]>.none
     ) -> [String] {
-        let installedSet = Set(installed)
+        let installedSet = installed.map(Set.init) ?? cachedInstalledFamilies
         return [defaultMonoFont] + curatedMonoFonts.filter { installedSet.contains($0) }
     }
 
     public static func resolvedBodyFont(
         _ name: String,
-        installed: some Collection<String> = NSFontManager.shared.availableFontFamilies
+        installed: (some Collection<String>)? = Optional<[String]>.none
     ) -> String {
         if name.isEmpty || name == defaultBodyFont { return defaultBodyFont }
         if name == newYorkBodyFont { return newYorkBodyFont }
-        if curatedBodyFonts.contains(name), Set(installed).contains(name) { return name }
-        return defaultBodyFont
+        guard curatedBodyFonts.contains(name) else { return defaultBodyFont }
+        let installedSet = installed.map(Set.init) ?? cachedInstalledFamilies
+        return installedSet.contains(name) ? name : defaultBodyFont
     }
 
     public static func resolvedMonoFont(
         _ name: String,
-        installed: some Collection<String> = NSFontManager.shared.availableFontFamilies
+        installed: (some Collection<String>)? = Optional<[String]>.none
     ) -> String {
         if name.isEmpty || name == defaultMonoFont { return defaultMonoFont }
-        if curatedMonoFonts.contains(name), Set(installed).contains(name) { return name }
-        return defaultMonoFont
+        guard curatedMonoFonts.contains(name) else { return defaultMonoFont }
+        let installedSet = installed.map(Set.init) ?? cachedInstalledFamilies
+        return installedSet.contains(name) ? name : defaultMonoFont
     }
 
     // MARK: - Fonts
@@ -159,8 +172,14 @@ public struct Typography: Sendable, Equatable {
     }
 
     public func codeNSFont(size: CGFloat) -> NSFont {
+        let key = "\(monoFontName):\(codeLigatures):\(Int((size * 100).rounded()))" as NSString
+        if let cached = Self.codeFontCache.object(forKey: key) {
+            return cached
+        }
         let descriptor = codeFontDescriptor(size: size)
-        return NSFont(descriptor: descriptor, size: size) ?? NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
+        let font = NSFont(descriptor: descriptor, size: size) ?? NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
+        Self.codeFontCache.setObject(font, forKey: key)
+        return font
     }
 
     public func codeFont(size: CGFloat) -> Font {

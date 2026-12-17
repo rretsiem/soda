@@ -10,6 +10,8 @@ final class DocumentSession {
     var folderEntries: [FolderEntry] = []
     var rawSource: String = ""
     var parsed: ParsedMarkdown = ParsedMarkdown(blocks: [], outline: [])
+    private(set) var parseRevision: UInt64 = 0
+    private(set) var lastSavedRevision: UInt64 = 0
     var lastChange: ChangeSet?
     var loadError: String?
     var recentFiles: [URL] = []
@@ -19,12 +21,13 @@ final class DocumentSession {
     private var loadTask: Task<Void, Never>?
     private var scanTask: Task<Void, Never>?
     private var writeTask: Task<Void, Never>?
-    private var pendingWrites = 0
-    private var reloadAfterWrites = false
+    private var scannedFolder: URL?
+    private var pendingWrites: [URL: Int] = [:]
+    private var reloadAfterWrites: Set<URL> = []
     private static let recentKey = AppSettings.recentFiles
 
     init() {
-        loadRecents()
+        loadRecentsAsync()
     }
 
     var windowTitle: String {
@@ -62,8 +65,10 @@ final class DocumentSession {
             currentFile = nil
             rawSource = ""
             parsed = ParsedMarkdown(blocks: [], outline: [])
+            parseRevision &+= 1
             lastChange = nil
             loadError = nil
+            scannedFolder = nil
             scanFolder(standardized, openInitialFile: true)
             return true
         } else {
@@ -84,36 +89,67 @@ final class DocumentSession {
     func applyInlineEdit(_ updated: String, errorPrefix: String) {
         guard let file = currentFile else { return }
         loadTask?.cancel()
-        loadTask = nil
         loadGeneration &+= 1
+        let generation = loadGeneration
         rawSource = updated
-        parsed = ParsedMarkdown.parse(updated)
         loadError = nil
 
-        pendingWrites += 1
+        // Parse off @MainActor so toggling checkboxes or editing comments never stalls the UI on large files.
+        loadTask = Task { [weak self] in
+            let nextParsed = await Self.runOffMain(priority: .userInitiated) {
+                ParsedMarkdown.parse(updated)
+            }
+            guard !Task.isCancelled, let self, self.loadGeneration == generation, self.currentFile == file else { return }
+            self.parsed = nextParsed
+            self.parseRevision &+= 1
+        }
+
+        pendingWrites[file, default: 0] += 1
         let previousWrite = writeTask
         writeTask = Task { [weak self] in
             await previousWrite?.value
+            var writeError: Error?
             do {
                 try await FileWriteQueue.shared.write(updated, to: file)
             } catch {
-                if let self, self.currentFile == file {
-                    self.loadError = "\(errorPrefix): \(error.localizedDescription)"
-                }
+                writeError = error
             }
             guard let self else { return }
-            self.pendingWrites -= 1
-            if self.pendingWrites == 0, self.reloadAfterWrites {
-                self.reloadAfterWrites = false
-                if let current = self.currentFile {
-                    self.loadFileContents(current, forceParse: false)
+            let remaining = (self.pendingWrites[file] ?? 1) - 1
+            if remaining <= 0 {
+                self.pendingWrites.removeValue(forKey: file)
+            } else {
+                self.pendingWrites[file] = remaining
+            }
+
+            if let writeError {
+                self.reloadAfterWrites.remove(file)
+                if self.currentFile == file {
+                    let message = "\(errorPrefix): \(writeError.localizedDescription)"
+                    // Re-sync UI with disk on write failure while keeping the error banner visible.
+                    self.loadFileContents(file, forceParse: true, preservedError: message)
                 }
+                return
+            }
+
+            if self.currentFile == file {
+                self.lastSavedRevision &+= 1
+            }
+
+            if remaining <= 0, self.reloadAfterWrites.remove(file) != nil, self.currentFile == file {
+                self.loadFileContents(file, forceParse: false)
             }
         }
     }
 
     func refreshFolder() {
         guard let root = rootFolder else { return }
+        scannedFolder = nil
+        scanFolder(root, openInitialFile: false)
+    }
+
+    func ensureFolderScanned() {
+        guard let root = rootFolder, scannedFolder != root, scanTask == nil else { return }
         scanFolder(root, openInitialFile: false)
     }
 
@@ -127,8 +163,13 @@ final class DocumentSession {
         lastChange = nil
         if !keepRootFolder || rootFolder == nil {
             let parent = file.deletingLastPathComponent()
-            rootFolder = parent
-            scanFolder(parent, openInitialFile: false)
+            if rootFolder != parent {
+                rootFolder = parent
+                folderEntries = []
+                scannedFolder = nil
+                scanTask?.cancel()
+                scanTask = nil
+            }
         }
         recordRecent(file)
         loadFileContents(file, forceParse: true)
@@ -138,18 +179,22 @@ final class DocumentSession {
     private func scanFolder(_ directory: URL, openInitialFile: Bool) {
         scanTask?.cancel()
         scanTask = Task { [weak self] in
-            let entries = await Task.detached(priority: .utility) {
-                FolderScanner.scan(directory: directory)
-            }.value
+            let (entries, initial) = await Self.runOffMain(priority: .utility) {
+                let entries = FolderScanner.scan(directory: directory)
+                let initial = openInitialFile ? Self.pickInitialFile(in: entries) : nil
+                return (entries, initial)
+            }
             guard !Task.isCancelled, let self, self.rootFolder == directory else { return }
+            self.scanTask = nil
+            self.scannedFolder = directory
             self.folderEntries = entries
-            if openInitialFile, self.currentFile == nil, let initial = self.pickInitialFile(in: entries) {
+            if openInitialFile, self.currentFile == nil, let initial {
                 self.openFile(initial, keepRootFolder: true)
             }
         }
     }
 
-    private func loadFileContents(_ file: URL, forceParse: Bool) {
+    private func loadFileContents(_ file: URL, forceParse: Bool, preservedError: String? = nil) {
         loadTask?.cancel()
         loadGeneration &+= 1
         let generation = loadGeneration
@@ -157,19 +202,22 @@ final class DocumentSession {
         let previousBlocks = forceParse ? [] : parsed.blocks
 
         loadTask = Task { [weak self] in
-            let result: Result<(String, ParsedMarkdown, [String])?, Error> = await Task.detached(priority: .userInitiated) {
+            let result: Result<(String, ParsedMarkdown, [String])?, Error> = await Self.runOffMain(priority: .userInitiated) {
                 do {
+                    guard !Task.isCancelled else { return .success(nil) }
                     let text = try String(contentsOf: file, encoding: .utf8)
                     if let expectedSource, text == expectedSource {
                         return .success(nil)
                     }
+                    guard !Task.isCancelled else { return .success(nil) }
                     let nextParsed = ParsedMarkdown.parse(text)
+                    guard !Task.isCancelled else { return .success(nil) }
                     let changedIDs = forceParse ? [] : BlockDiff.changedIDs(old: previousBlocks, new: nextParsed.blocks)
                     return .success((text, nextParsed, changedIDs))
                 } catch {
                     return .failure(error)
                 }
-            }.value
+            }
 
             guard !Task.isCancelled,
                   let self,
@@ -181,13 +229,26 @@ final class DocumentSession {
                 guard let (text, nextParsed, changedIDs) = loaded else { return }
                 self.rawSource = text
                 self.parsed = nextParsed
-                self.loadError = nil
+                self.parseRevision &+= 1
+                self.loadError = preservedError
                 if !forceParse {
                     self.lastChange = ChangeSet(changedIDs: changedIDs)
                 }
             case .failure(let error):
-                self.loadError = "Unable to read \(file.lastPathComponent): \(error.localizedDescription)"
+                self.loadError = preservedError ?? "Unable to read \(file.lastPathComponent): \(error.localizedDescription)"
             }
+        }
+    }
+
+    nonisolated private static func runOffMain<T: Sendable>(
+        priority: TaskPriority,
+        operation: @escaping @Sendable () -> T
+    ) async -> T {
+        let worker = Task.detached(priority: priority, operation: operation)
+        return await withTaskCancellationHandler {
+            await worker.value
+        } onCancel: {
+            worker.cancel()
         }
     }
 
@@ -196,8 +257,8 @@ final class DocumentSession {
         let newWatcher = FileWatcher(url: file) { [weak self] in
             Task { @MainActor [weak self] in
                 guard let self, self.currentFile == file else { return }
-                if self.pendingWrites > 0 {
-                    self.reloadAfterWrites = true
+                if (self.pendingWrites[file] ?? 0) > 0 {
+                    self.reloadAfterWrites.insert(file)
                     return
                 }
                 self.loadFileContents(file, forceParse: false)
@@ -207,7 +268,7 @@ final class DocumentSession {
         newWatcher.start()
     }
 
-    private func pickInitialFile(in entries: [FolderEntry]) -> URL? {
+    nonisolated private static func pickInitialFile(in entries: [FolderEntry]) -> URL? {
         if let index = entries.first(where: { !$0.isDirectory && $0.name.lowercased() == "index.md" }),
            isOKFBundleIndex(index.url) {
             return index.url
@@ -226,26 +287,38 @@ final class DocumentSession {
         return nil
     }
 
-    private func isOKFBundleIndex(_ url: URL) -> Bool {
-        guard let text = try? String(contentsOf: url, encoding: .utf8),
-              let frontmatter = Frontmatter.split(text).frontmatter,
+    nonisolated private static func isOKFBundleIndex(_ url: URL) -> Bool {
+        // Read only the leading frontmatter prefix instead of loading a potentially large index.md.
+        guard let handle = try? FileHandle(forReadingFrom: url),
+              let data = try? handle.read(upToCount: 64 * 1024),
+              !data.isEmpty else {
+            return false
+        }
+        try? handle.close()
+        let text = String(decoding: data, as: UTF8.self)
+        guard let frontmatter = Frontmatter.split(text).frontmatter,
               let okf = OKFMetadata.parse(from: frontmatter) else {
             return false
         }
         return okf.isBundle
     }
 
-    private func loadRecents() {
+    private func loadRecentsAsync() {
         let paths = UserDefaults.standard.stringArray(forKey: Self.recentKey) ?? []
-        recentFiles = paths
-            .map { URL(fileURLWithPath: $0) }
-            .filter { FileManager.default.fileExists(atPath: $0.path) }
+        let urls = paths.map { URL(fileURLWithPath: $0, isDirectory: false) }
+        recentFiles = urls
+        guard !urls.isEmpty else { return }
+        Task { [weak self] in
+            let existing = await Self.runOffMain(priority: .utility) {
+                urls.filter { FileManager.default.fileExists(atPath: $0.path) }
+            }
+            guard let self, self.recentFiles == urls else { return }
+            self.recentFiles = existing
+        }
     }
 
-    private func recordRecent(_ url: URL) {
-        loadRecents()
-        let canonical = OpenTarget.canonical(url)
-        var updated = recentFiles.filter { OpenTarget.canonical($0) != canonical }
+    private func recordRecent(_ canonical: URL) {
+        var updated = recentFiles.filter { $0.path != canonical.path }
         updated.insert(canonical, at: 0)
         if updated.count > 8 {
             updated = Array(updated.prefix(8))

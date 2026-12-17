@@ -15,6 +15,8 @@ struct CodeBlockView: View {
         let language: String?
         let theme: SodaTheme
         let scheme: SchemeKind
+        let palette: ThemePalette
+        let syntaxPalette: SyntaxPalette
         let code: String
     }
 
@@ -65,30 +67,71 @@ struct CodeBlockView: View {
         .onHover { isHovering = $0 }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(language.map { "Code, \($0)" } ?? "Code block")
-        .task(id: HighlightKey(language: language, theme: reader.theme, scheme: reader.scheme, code: code)) {
+        .task(id: HighlightKey(
+            language: language,
+            theme: reader.theme,
+            scheme: reader.scheme,
+            palette: palette,
+            syntaxPalette: syntax,
+            code: code
+        )) {
             let code = self.code
             let language = self.language
-            let tokens = await Task.detached(priority: .userInitiated) {
-                SyntaxHighlighter.highlight(code, language: language)
-            }.value
+            let isDiff = self.isDiff
+            let syntax = self.syntax
+            let palette = self.palette
+            let result = await highlightOffMain(
+                code: code,
+                language: language,
+                isDiff: isDiff,
+                syntax: syntax,
+                palette: palette
+            )
             guard !Task.isCancelled else { return }
-            if isDiff {
+            switch result {
+            case .diff(let tokens):
                 cachedDiffTokens = tokens
-            } else {
-                cachedHighlight = buildAttributedString(from: tokens)
+            case .attributed(let attributed):
+                cachedHighlight = attributed
             }
+        }
+    }
+
+    private enum HighlightResult: Sendable {
+        case diff([SyntaxToken])
+        case attributed(AttributedString)
+    }
+
+    nonisolated private func highlightOffMain(
+        code: String,
+        language: String?,
+        isDiff: Bool,
+        syntax: SyntaxPalette,
+        palette: ThemePalette
+    ) async -> HighlightResult {
+        let worker = Task.detached(priority: .userInitiated) { () -> HighlightResult in
+            let tokens = SyntaxHighlighter.highlight(code, language: language)
+            if isDiff { return .diff(tokens) }
+            return .attributed(Self.buildAttributedString(from: tokens, syntax: syntax, palette: palette))
+        }
+        return await withTaskCancellationHandler {
+            await worker.value
+        } onCancel: {
+            worker.cancel()
         }
     }
 
     private var diffBody: some View {
         let tokens = cachedDiffTokens ?? [SyntaxToken(text: code, kind: .plain)]
+        let font = reader.typography.codeFont(scale: fontScale)
+        let lineHeight = reader.typography.codeLineHeight
         return VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(tokens.enumerated()), id: \.offset) { offset, token in
                 let display = token.text.hasSuffix("\n") ? String(token.text.dropLast()) : token.text
                 let lineText = AttributedString(display.isEmpty ? " " : display)
                 Text(reader.highlight(lineText, "\(blockID)/L\(offset)"))
-                    .font(reader.typography.codeFont(scale: fontScale))
-                    .lineHeight(.multiple(factor: reader.typography.codeLineHeight))
+                    .font(font)
+                    .lineHeight(.multiple(factor: lineHeight))
                     .foregroundStyle(syntax.color(for: token.kind, palette: palette).color)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 14)
@@ -99,7 +142,11 @@ struct CodeBlockView: View {
         .padding(.vertical, 8)
     }
 
-    private func buildAttributedString(from tokens: [SyntaxToken]) -> AttributedString {
+    nonisolated private static func buildAttributedString(
+        from tokens: [SyntaxToken],
+        syntax: SyntaxPalette,
+        palette: ThemePalette
+    ) -> AttributedString {
         var result = AttributedString()
         for token in tokens {
             var segment = AttributedString(token.text)

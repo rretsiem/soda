@@ -8,9 +8,27 @@ final class SodaAppDelegate: NSObject, NSApplicationDelegate {
 
     override init() {
         super.init()
-        let urls = CommandLine.arguments.dropFirst()
-            .filter { !$0.hasPrefix("-") }
-            .map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath) }
+        var urls: [URL] = []
+        var skipFlagValue = false
+        for arg in CommandLine.arguments.dropFirst() {
+            if arg.hasPrefix("-psn_") {
+                skipFlagValue = false
+                continue
+            }
+            if arg.hasPrefix("-") {
+                skipFlagValue = true
+                continue
+            }
+            let expanded = (arg as NSString).expandingTildeInPath
+            if skipFlagValue {
+                skipFlagValue = false
+                // Skip LaunchServices/UserDefaults flag values (e.g. -NSDocumentRevisionsDebugMode YES).
+                if !FileManager.default.fileExists(atPath: expanded) {
+                    continue
+                }
+            }
+            urls.append(URL(fileURLWithPath: expanded))
+        }
         if !urls.isEmpty {
             AppRouter.shared.open(urls)
         }
@@ -23,7 +41,6 @@ final class SodaAppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSWindow.allowsAutomaticWindowTabbing = true
         NSApp.setActivationPolicy(.regular)
-        _ = UpdaterController.shared
         applyAppearance()
         defaultsObserver = NotificationCenter.default.addObserver(
             forName: UserDefaults.didChangeNotification,
@@ -35,6 +52,10 @@ final class SodaAppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         NSApp.activate(ignoringOtherApps: true)
+        Task { @MainActor in
+            await Task.yield()
+            UpdaterController.shared.startIfNeeded()
+        }
     }
 
     /// Drive appearance through NSApp so returning to `.system` resets to the real OS appearance

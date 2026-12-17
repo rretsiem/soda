@@ -29,19 +29,22 @@ public enum TaskToggler {
         return nil
     }
 
+    // Matches optional indentation/blockquote prefixes, list marker (-, *, +, or 1.), spaces, then [ ] / [x] / [X].
+    private static let checkboxRegex = try? NSRegularExpression(
+        pattern: #"^((?:\s|>\s*)*(?:[-*+]|\d+[.)])\s+)\[([ xX])\]"#
+    )
+
     private static func toggleCheckboxInLine(_ line: String) -> String? {
-        // Matches optional indentation/blockquote prefixes, list marker (-, *, +, or 1.), spaces, then [ ] / [x] / [X].
-        let pattern = #"^((?:\s|>\s*)*(?:[-*+]|\d+[.)])\s+)\[([ xX])\]"#
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
-        let nsLine = line as NSString
-        let range = NSRange(location: 0, length: nsLine.length)
-        guard let match = regex.firstMatch(in: line, range: range), match.numberOfRanges == 3 else {
+        guard let regex = checkboxRegex else { return nil }
+        let range = NSRange(location: 0, length: line.utf16.count)
+        guard let match = regex.firstMatch(in: line, range: range), match.numberOfRanges == 3,
+              let stateRange = Range(match.range(at: 2), in: line) else {
             return nil
         }
 
-        let stateRange = match.range(at: 2)
-        let current = nsLine.substring(with: stateRange)
-        let replacement = (current == " ") ? "x" : " "
-        return nsLine.replacingCharacters(in: stateRange, with: replacement)
+        let replacement = (line[stateRange] == " ") ? "x" : " "
+        var updated = line
+        updated.replaceSubrange(stateRange, with: replacement)
+        return updated
     }
 }

@@ -36,12 +36,17 @@ public struct InlineText: View {
 
     private var styledContent: AttributedString {
         var copy = content
-        let baseSize = fontSize ?? (Typography.bodySize * reader.fontScale)
-        let codeFont = reader.typography.inlineCodeFont(surroundingSize: baseSize)
+        var inlineCodeFont: Font?
         for run in copy.runs {
             let range = run.range
             if run.inlinePresentationIntent?.contains(.code) == true {
-                copy[range].font = codeFont
+                let font = inlineCodeFont ?? {
+                    let baseSize = fontSize ?? (Typography.bodySize * reader.fontScale)
+                    let resolved = reader.typography.inlineCodeFont(surroundingSize: baseSize)
+                    inlineCodeFont = resolved
+                    return resolved
+                }()
+                copy[range].font = font
                 copy[range].backgroundColor = reader.palette.codeBackground.color
             }
             if run.link != nil {

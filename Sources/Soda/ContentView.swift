@@ -123,11 +123,16 @@ struct ContentView: View {
         }
         .onChange(of: target, initial: true) { _, newValue in
             guard let newValue else { return }
-            let canonical = OpenTarget.canonical(newValue)
-            let current = model.session.currentFile.map(OpenTarget.canonical)
-            let root = model.session.rootFolder.map(OpenTarget.canonical)
-            if canonical != current && canonical != root {
+            let canonical = (newValue == model.session.currentFile || newValue == model.session.rootFolder)
+                ? newValue
+                : OpenTarget.canonical(newValue)
+            if canonical != model.session.currentFile && canonical != model.session.rootFolder {
                 model.open(canonical)
+            }
+        }
+        .onChange(of: model.columnVisibility, initial: true) { _, visibility in
+            if visibility != .detailOnly {
+                model.session.ensureFolderScanned()
             }
         }
         .onChange(of: model.session.currentFile) { _, _ in
@@ -136,8 +141,23 @@ struct ContentView: View {
         .onChange(of: model.session.rootFolder) { _, _ in
             syncTargetFromSession()
         }
-        .onChange(of: model.session.rawSource, initial: true) { _, newSource in
-            model.review.sync(source: newSource, sourceLines: model.session.parsed.sourceLines)
+        .task(id: model.session.parseRevision) {
+            let source = model.session.rawSource
+            let sourceLines = model.session.parsed.sourceLines
+            guard source.contains("<!--") else {
+                model.review.applyExtracted([])
+                return
+            }
+            let worker = Task.detached(priority: .userInitiated) {
+                ReviewComments.extract(from: source, sourceLines: sourceLines)
+            }
+            let extracted = await withTaskCancellationHandler {
+                await worker.value
+            } onCancel: {
+                worker.cancel()
+            }
+            guard !Task.isCancelled else { return }
+            model.review.applyExtracted(extracted)
         }
         .confirmationDialog(
             "Clear all review comments?",
@@ -167,9 +187,8 @@ struct ContentView: View {
     }
 
     private func syncTargetFromSession() {
-        let desired = (model.session.currentFile ?? model.session.rootFolder).map(OpenTarget.canonical)
-        let current = target.map(OpenTarget.canonical)
-        if desired != current {
+        let desired = model.session.currentFile ?? model.session.rootFolder
+        if desired != target {
             target = desired
         }
     }

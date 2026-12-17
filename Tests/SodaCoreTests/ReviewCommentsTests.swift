@@ -123,7 +123,12 @@ struct ReviewCommentsTests {
         let updated = ReviewComments.update(comment: extracted[0], newText: "Updated text", in: inserted!)
         #expect(updated == "# Title\r\n\r\nBody line.\r\n<!-- soda: Updated text -->\r\n")
 
-        let removed = ReviewComments.remove(comment: extracted[0], in: updated!)
+        // Stale comment text must not silently delete a modified or shifted line.
+        #expect(ReviewComments.remove(comment: extracted[0], in: updated!) == nil)
+        #expect(ReviewComments.update(comment: extracted[0], newText: "Overwrite", in: "# Title\r\n\r\nBody line.\r\nKeep me\r\n") == nil)
+
+        let updatedComment = ReviewComments.extract(from: updated!, sourceLines: ["body": 3...3])[0]
+        let removed = ReviewComments.remove(comment: updatedComment, in: updated!)
         #expect(removed == crlf)
 
         // No trailing newline round-trip
