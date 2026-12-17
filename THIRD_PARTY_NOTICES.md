@@ -26,3 +26,9 @@ Soda includes or depends on the following third-party software:
 - **Version:** `2.11.0` (revision `bef2743ccad93e1c04e70c44cd80252d90d2637f`)
 - **Source:** https://github.com/sparkle-project/Sparkle
 - **License:** MIT License (see upstream `LICENSE`)
+
+## Self-hosted website fonts (`site/fonts/`)
+
+- **Newsreader** — SIL Open Font License 1.1 (https://fonts.google.com/specimen/Newsreader)
+- **Hanken Grotesk** — SIL Open Font License 1.1 (https://fonts.google.com/specimen/Hanken+Grotesk)
+- **IBM Plex Mono** — SIL Open Font License 1.1 (https://fonts.google.com/specimen/IBM+Plex+Mono)

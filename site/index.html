@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Soda — Native macOS Markdown sidecar for agentic work</title>
-  <meta name="description" content="A native macOS Markdown sidecar built with SwiftUI and AppKit — zero Electron. Watch files live, annotate inline, and review without clutter.">
+  <title>Soda — Markdown viewer for macOS</title>
+  <meta name="description" content="A native macOS Markdown viewer for watching, reading, and annotating files written by coding agents.">
   <meta name="color-scheme" content="light dark">
   <link rel="icon" type="image/png" href="./favicon.png">
   <link rel="stylesheet" href="./styles.css">
@@ -13,12 +13,16 @@
   <a class="skip-link" href="#main">Skip to content</a>
 
   <header class="site-header">
-    <div class="container header-inner">
-      <a class="wordmark" href="#top" id="top">Soda</a>
+    <div class="wrap header-inner">
+      <a class="brand" href="#top" id="top">
+        <img class="brand-icon" src="./favicon.png" alt="" width="28" height="28">
+        <span class="brand-name">Soda</span>
+      </a>
       <nav aria-label="Primary">
-        <ul class="nav-list">
-          <li><a href="#features">Features</a></li>
-          <li><a href="#faq">FAQ</a></li>
+        <ul class="nav-links">
+          <li><a href="#workflow">Workflow</a></li>
+          <li><a href="#details">Details</a></li>
+          <li><a href="#faq">Questions</a></li>
           <li><a href="https://github.com/rretsiem/soda">GitHub</a></li>
         </ul>
       </nav>
@@ -26,99 +30,130 @@
   </header>
 
   <main id="main">
-    <section class="hero" aria-labelledby="hero-title">
-      <div class="container hero-inner">
-        <h1 id="hero-title">A native macOS Markdown sidecar for agentic work.</h1>
-        <p class="hero-sub">Built with SwiftUI and AppKit — zero Electron. Watch files live, annotate inline, and review without clutter.</p>
-        <div class="hero-actions">
-          <a class="btn btn-primary" href="https://github.com/rretsiem/soda/releases/latest/download/Soda.dmg">Download for macOS</a>
-          <a class="btn btn-secondary" href="https://github.com/rretsiem/soda">View on GitHub</a>
-        </div>
-        <p class="hero-meta">macOS 26+ · MIT License · v1.0.0</p>
-      </div>
-    </section>
-
-    <section class="preview" aria-label="Application preview">
-      <div class="container">
-        <figure class="preview-frame">
-          <div class="preview-stage">
-            <!-- copy docs/images/soda-light.png and soda-dark.png into site/images/ before deploy -->
-            <picture>
-              <source srcset="./images/soda-dark.png" media="(prefers-color-scheme: dark)">
-              <img
-                src="./images/soda-light.png"
-                alt="Soda rendering a Markdown document on macOS with sidebar and outline"
-                width="1440"
-                height="900"
-                decoding="async"
-                onerror="this.closest('.preview-frame').classList.add('is-placeholder')"
-              >
-            </picture>
-            <div class="preview-placeholder" aria-hidden="true">
-              <p class="placeholder-title">Soda for macOS</p>
-              <p class="placeholder-note">Light and dark screenshots appear here once added to <code>site/images/</code>.</p>
-            </div>
+    <section class="hero">
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <img class="hero-icon" src="./favicon.png" alt="Soda app icon: a frosted glass of sparkling water with a folded Markdown note on the rim" width="76" height="76">
+          <h1>Read what your agents write.</h1>
+          <p class="lead">Soda is a native macOS Markdown viewer built to sit beside your terminal. It watches files on disk as they change, highlights what moved, and lets you leave notes right inside the document.</p>
+          <div class="hero-actions">
+            <a class="download-btn" href="https://github.com/rretsiem/soda/releases/latest/download/Soda.dmg">Download for macOS</a>
+            <span class="version-note">Version 1.0.0, 9.2 MB</span>
           </div>
-          <figcaption class="preview-caption">Adapts automatically to macOS Light and Dark appearance, plus six built-in reading themes.</figcaption>
+          <p class="requirements">Requires macOS 26 on Apple Silicon. Signed, notarized, and MIT licensed.</p>
+        </div>
+
+        <figure class="hero-stage">
+          <div class="stage-frame">
+            <img
+              id="shot-light"
+              class="app-shot is-light"
+              src="./images/soda-light.png"
+              alt="Soda displaying a Markdown document in light mode with a frontmatter card, tip callout, inline review comment, checklist, and status bar"
+              width="860"
+              height="700"
+            >
+            <img
+              id="shot-dark"
+              class="app-shot is-dark"
+              src="./images/soda-dark.png"
+              alt="Soda displaying a Markdown document in dark mode with a frontmatter card, tip callout, inline review comment, checklist, and status bar"
+              width="860"
+              height="700"
+            >
+          </div>
+          <figcaption class="stage-bar">
+            <span class="stage-caption">Default theme, showing live review comment and OKF frontmatter</span>
+            <div class="appearance-switch" role="group" aria-label="Preview appearance">
+              <button type="button" class="switch-btn" data-mode="light" aria-pressed="false">Light</button>
+              <button type="button" class="switch-btn" data-mode="dark" aria-pressed="false">Dark</button>
+            </div>
+          </figcaption>
         </figure>
       </div>
     </section>
 
-    <section class="section" id="features" aria-labelledby="features-title">
-      <div class="container">
-        <h2 id="features-title" class="section-title">Designed for reading what agents write</h2>
-        <ul class="features-grid">
-          <li class="feature-card">
-            <h3>Live change tracking</h3>
-            <p>Reloads cleanly on disk updates, including atomic saves from Claude Code, Codex, and vim.</p>
-          </li>
-          <li class="feature-card">
-            <h3>Inline <code>&lt;!-- soda: ... --&gt;</code> comments</h3>
-            <p>Leave review notes directly in the Markdown file as plain HTML comments any tool or agent can read.</p>
-          </li>
-          <li class="feature-card">
-            <h3>Native macOS 26+ speed</h3>
-            <p>Written in SwiftUI and AppKit — roughly 16 MB including the Quick Look extension, with instant launch.</p>
-          </li>
-          <li class="feature-card">
-            <h3>Offline Mermaid &amp; highlighting</h3>
-            <p>Renders Mermaid diagrams offline via an on-demand system WebKit view, plus syntax and diff tinting.</p>
-          </li>
-          <li class="feature-card">
-            <h3>6 adaptive themes</h3>
-            <p>Default, Paper, Sepia, Nord, Solarized, and Gruvbox — each WCAG and APCA-tested for Light and Dark mode.</p>
-          </li>
-          <li class="feature-card">
-            <h3>Spotlight &amp; Quick Look</h3>
-            <p>Preview Markdown files straight from Finder with the bundled Quick Look extension and Spotlight indexing.</p>
-          </li>
-        </ul>
+    <section class="workflow" id="workflow">
+      <div class="wrap workflow-grid">
+        <div class="workflow-copy">
+          <h2>Leave a note right in the file.</h2>
+          <p>When you review a plan written by Claude Code, Codex, or another agent, click any paragraph, list, or callout to attach feedback. Soda saves it as a standard HTML comment directly beneath the block.</p>
+          <p>Other Markdown viewers and GitHub keep it hidden, while your agent reads it in full context on the next turn. When you are done, click Resolve to remove the line—or copy every open note to the clipboard at once.</p>
+        </div>
+
+        <div class="snippet-sheet" aria-label="Example Markdown file with an inline Soda comment">
+          <pre><code><span class="tok-heading">## Retry policy</span>
+
+Wait 500 ms before retrying transient timeouts,
+doubling on each attempt up to three tries.
+
+<mark class="tok-soda">&lt;!-- soda: Cap total backoff at 4 seconds and log the attempt count. --&gt;</mark>
+
+<span class="tok-list">- [x]</span> Add jitter to avoid synchronized retries
+<span class="tok-list">- [ ]</span> Cover timeout recovery in unit tests</code></pre>
+        </div>
       </div>
     </section>
 
-    <section class="section" id="faq" aria-labelledby="faq-title">
-      <div class="container faq-container">
-        <h2 id="faq-title" class="section-title">FAQ</h2>
+    <section class="details" id="details">
+      <div class="wrap details-grid">
+        <div class="details-heading">
+          <h2>Quiet when you read. Ready when a file moves.</h2>
+          <p>Every piece of Soda is written directly in Swift, SwiftUI, and AppKit for macOS 26 and 27.</p>
+        </div>
+
+        <dl class="feature-list">
+          <div class="feature-row">
+            <dt>Live reload that holds your place</dt>
+            <dd>Atomic saves reload automatically without jumping back to the top. Changed blocks fade softly, a quiet pill reports how many sections updated, and Auto-follow scrolls along while a file grows—pausing the instant you scroll up.</dd>
+          </div>
+          <div class="feature-row">
+            <dt>Multiple documents, zero clutter</dt>
+            <dd>Open as many files or folders as you need in native macOS tabs or side-by-side windows, each watched independently. Re-opening a file focuses its existing window instead of duplicating it. Press Shift-Command-F for Focus mode when you want only the page.</dd>
+          </div>
+          <div class="feature-row">
+            <dt>Diagrams, diffs, and tables</dt>
+            <dd>Mermaid diagrams render offline using a single shared WebKit renderer and Retina cache, with a toggle to view or copy source. Code blocks highlight common languages and tint unified diffs, and tables support wrapping, alignment, and copy as Markdown.</dd>
+          </div>
+          <div class="feature-row">
+            <dt>Structured notes out of the box</dt>
+            <dd>Leading YAML frontmatter collapses into a tidy metadata card. GitHub and Obsidian callouts, relative Markdown links, Obsidian wikilinks, and Open Knowledge Format v0.3 trust and lifecycle badges all render cleanly.</dd>
+          </div>
+          <div class="feature-row">
+            <dt>Typography and six verified themes</dt>
+            <dd>Pick System, Light, or Dark across Default, Paper, Sepia, Nord, Solarized, and Gruvbox—all twelve palettes tuned and tested against WCAG 2.2 AA and APCA contrast. Choose body and monospace fonts, code ligatures, reading width, and zoom up to 200%.</dd>
+          </div>
+          <div class="feature-row">
+            <dt>At home on macOS</dt>
+            <dd>Press Space in Finder for a Quick Look preview, trigger actions like Switch Theme or Open in Soda from Spotlight and Shortcuts, and check an optional on-device summary of what changed when Apple Intelligence is available. Background updates never interrupt with a popup—a small dot appears in the status bar when a new release is ready.</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="faq" id="faq">
+      <div class="wrap faq-inner">
+        <h2>Questions</h2>
         <div class="faq-list">
-          <details>
-            <summary>Why not Electron?</summary>
-            <p>A viewer you leave open beside a terminal should not ship its own Chromium browser. Soda renders natively with SwiftUI, AppKit, and <code>swift-markdown</code>, staying light on memory and matching macOS conventions.</p>
+          <details class="faq-item">
+            <summary>Does Soda send my files or data anywhere?</summary>
+            <p>No. Reading, watching, syntax highlighting, and Mermaid rendering all run locally with no telemetry or analytics. The only optional network requests are loading remote images referenced inside a document and checking this site's update feed once a day. Change summaries run strictly on-device when you ask for them.</p>
           </details>
-          <details>
-            <summary>Does it send data anywhere?</summary>
-            <p>No. Soda is completely offline, with no telemetry, analytics, accounts, or network requests. Even Mermaid diagram rendering runs locally using an on-demand system WebKit view.</p>
+          <details class="faq-item">
+            <summary>How do inline comments work with coding agents?</summary>
+            <p>Comments are saved as <code>&lt;!-- soda: ... --&gt;</code> directly below the block you annotate. Tell your agent to address the Soda comments in that file, and it reads them in place without extra setup. You can also press Shift-Command-C to copy all open comments with quoted excerpts to paste into any chat.</p>
           </details>
-          <details>
-            <summary>How do inline comments work with Claude Code / Codex?</summary>
-            <p>Comments are saved straight into the document as standalone <code>&lt;!-- soda: ... --&gt;</code> HTML comments. They stay invisible in standard Markdown renderers while remaining plain text that coding agents can inspect and address.</p>
+          <details class="faq-item">
+            <summary>Does Soda edit my Markdown files automatically?</summary>
+            <p>Only when you click a task checkbox or save, edit, or resolve an inline comment. You can turn off checkbox write-back in Settings if you want strictly read-only viewing. All writes are atomic and preserve existing line endings.</p>
           </details>
-          <details>
-            <summary>What macOS version is required?</summary>
-            <p>macOS 26 (Tahoe) or later. The release DMG is a signed, notarized native bundle with no external runtime dependencies.</p>
+          <details class="faq-item">
+            <summary>How do updates work?</summary>
+            <p>Soda checks for signed updates quietly in the background using Sparkle. It never pops an update window over your work—when a newer version is available, a subtle link appears in the bottom status bar and under the Soda menu. You can install whenever it suits you.</p>
           </details>
-          <details>
-            <summary>Is it free &amp; open source?</summary>
-            <p>Yes. Soda is released under the MIT License, and the full source code is available on <a href="https://github.com/rretsiem/soda">GitHub</a>.</p>
+          <details class="faq-item">
+            <summary>Is it free and open source?</summary>
+            <p>Yes. Soda is released under the MIT License and the full source code is available on <a href="https://github.com/rretsiem/soda">GitHub</a>. You can download the signed disk image or build it locally with Xcode and XcodeGen.</p>
           </details>
         </div>
       </div>
@@ -126,10 +161,46 @@
   </main>
 
   <footer class="site-footer">
-    <div class="container footer-inner">
-      <p>MIT License · Inspired by ColaMD</p>
-      <p><a href="https://soda.stratinator.com">soda.stratinator.com</a></p>
+    <div class="wrap footer-inner">
+      <p>Soda 1.0.0 — MIT License. Inspired by ColaMD.</p>
+      <ul class="footer-links">
+        <li><a href="https://github.com/rretsiem/soda">GitHub</a></li>
+        <li><a href="https://github.com/rretsiem/soda/releases">Releases</a></li>
+        <li><a href="https://github.com/rretsiem/soda/blob/main/LICENSE">License</a></li>
+        <li><a href="./appcast.xml">Appcast</a></li>
+      </ul>
     </div>
   </footer>
+
+  <script>
+    (() => {
+      const stage = document.querySelector(".hero-stage");
+      const buttons = document.querySelectorAll(".switch-btn");
+      if (!stage || !buttons.length) return;
+
+      const media = window.matchMedia("(prefers-color-scheme: dark)");
+      let explicit = null;
+
+      function apply(mode) {
+        stage.dataset.preview = mode;
+        buttons.forEach((btn) => {
+          btn.setAttribute("aria-pressed", String(btn.dataset.mode === mode));
+        });
+      }
+
+      apply(media.matches ? "dark" : "light");
+
+      media.addEventListener("change", (e) => {
+        if (!explicit) apply(e.matches ? "dark" : "light");
+      });
+
+      buttons.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          explicit = btn.dataset.mode;
+          apply(explicit);
+        });
+      });
+    })();
+  </script>
 </body>
 </html>
