@@ -4,7 +4,24 @@ import SwiftUI
 
 struct AppearancePane: View {
     @AppStorage(AppSettings.fontScale) private var fontScale: Double = FontScale.defaultValue
+    @AppStorage(AppSettings.bodyFont) private var bodyFont: String = AppSettings.defaultBodyFont
+    @AppStorage(AppSettings.monoFont) private var monoFont: String = AppSettings.defaultMonoFont
+    @AppStorage(AppSettings.codeLigatures) private var codeLigatures: Bool = AppSettings.defaultCodeLigatures
     @AppStorage(AppSettings.readingWidth) private var readingWidthRaw: String = AppSettings.defaultReadingWidth.rawValue
+
+    private var bodyFontSelection: Binding<String> {
+        Binding(
+            get: { Typography.resolvedBodyFont(bodyFont) },
+            set: { bodyFont = $0 }
+        )
+    }
+
+    private var monoFontSelection: Binding<String> {
+        Binding(
+            get: { Typography.resolvedMonoFont(monoFont) },
+            set: { monoFont = $0 }
+        )
+    }
 
     var body: some View {
         Form {
@@ -18,6 +35,17 @@ struct AppearancePane: View {
 
             Section {
                 TypographyControls()
+                Picker("Body Font", selection: bodyFontSelection) {
+                    ForEach(Typography.availableBodyFonts(), id: \.self) { font in
+                        Text(font).tag(font)
+                    }
+                }
+                Picker("Monospace Font", selection: monoFontSelection) {
+                    ForEach(Typography.availableMonoFonts(), id: \.self) { font in
+                        Text(font).tag(font)
+                    }
+                }
+                Toggle("Code ligatures", isOn: $codeLigatures)
             } header: {
                 HStack {
                     Text("Typography")

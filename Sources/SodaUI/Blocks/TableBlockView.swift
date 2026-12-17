@@ -24,8 +24,9 @@ struct TableBlockView: View {
                     GridRow {
                         ForEach(0..<columnCount, id: \.self) { col in
                             let cell = col < headers.count ? headers[col] : AttributedString()
-                            InlineText(cell, runID: "\(blockID)/h/\(col)")
+                            InlineText(cell, runID: "\(blockID)/h/\(col)", fontSize: Typography.tableSize * fontScale)
                                 .font(reader.typography.tableHeaderFont(scale: fontScale))
+                                .lineHeight(.multiple(factor: reader.typography.tableLineHeight))
                                 .multilineTextAlignment(textAlignment(for: col))
                                 .fixedSize(horizontal: false, vertical: true)
                                 .frame(minWidth: 90, maxWidth: .infinity, alignment: frameAlignment(for: col))
@@ -49,9 +50,9 @@ struct TableBlockView: View {
                         GridRow {
                             ForEach(0..<columnCount, id: \.self) { col in
                                 let cell = col < row.count ? row[col] : AttributedString()
-                                InlineText(cell, runID: "\(blockID)/r\(rowIndex)/c\(col)")
+                                InlineText(cell, runID: "\(blockID)/r\(rowIndex)/c\(col)", fontSize: Typography.tableSize * fontScale)
                                     .font(reader.typography.tableCellFont(scale: fontScale))
-                                    .lineSpacing(reader.typography.tableCellLineSpacing(scale: fontScale))
+                                    .lineHeight(.multiple(factor: reader.typography.tableLineHeight))
                                     .multilineTextAlignment(textAlignment(for: col))
                                     .fixedSize(horizontal: false, vertical: true)
                                     .frame(minWidth: 90, maxWidth: .infinity, alignment: frameAlignment(for: col))

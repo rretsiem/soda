@@ -44,7 +44,7 @@ struct MarkdownImageView: View {
 
     private var imageFallback: some View {
         Label(alt.isEmpty ? source : alt, systemImage: "photo")
-            .font(.system(size: 13))
+            .font(reader.typography.fallbackLabelFont())
             .foregroundStyle(palette.secondaryText.color)
             .padding(10)
             .background(palette.codeBackground.color, in: RoundedRectangle(cornerRadius: 6))

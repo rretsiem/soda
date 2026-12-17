@@ -26,7 +26,7 @@ struct ListItemView: View {
                     BlockView(block: child)
                 }
             }
-            .opacity(item.checkbox?.isChecked == true ? 0.6 : 1.0)
+            .foregroundStyle(item.checkbox?.isChecked == true ? palette.secondaryText.color : palette.text.color)
         }
         .padding(.leading, 4)
     }

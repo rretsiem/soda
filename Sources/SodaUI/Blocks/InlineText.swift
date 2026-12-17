@@ -4,15 +4,52 @@ import SwiftUI
 public struct InlineText: View {
     let content: AttributedString
     let runID: String
+    let fontSize: CGFloat?
 
     @Environment(\.reader) private var reader
 
-    public init(_ content: AttributedString, runID: String) {
+    public init(_ content: AttributedString, runID: String, fontSize: CGFloat? = nil) {
         self.content = content
         self.runID = runID
+        self.fontSize = fontSize
     }
 
     public var body: some View {
-        Text(reader.highlight(content, runID))
+        if isEntirelyLink {
+            Text(styledContent)
+                .pointerStyle(.link)
+        } else {
+            Text(styledContent)
+        }
+    }
+
+    private var isEntirelyLink: Bool {
+        var sawNonWhitespace = false
+        for run in content.runs {
+            let slice = content[run.range].characters
+            if slice.allSatisfy(\.isWhitespace) { continue }
+            sawNonWhitespace = true
+            if run.link == nil { return false }
+        }
+        return sawNonWhitespace
+    }
+
+    private var styledContent: AttributedString {
+        var copy = content
+        let baseSize = fontSize ?? (Typography.bodySize * reader.fontScale)
+        let codeFont = reader.typography.inlineCodeFont(surroundingSize: baseSize)
+        for run in copy.runs {
+            let range = run.range
+            if run.inlinePresentationIntent?.contains(.code) == true {
+                copy[range].font = codeFont
+                copy[range].backgroundColor = reader.palette.codeBackground.color
+            }
+            if run.link != nil {
+                copy[range].foregroundColor = reader.palette.accent.color
+                copy[range].underlineStyle = .single
+            }
+        }
+        // Apply find highlights after inline styling so match backgrounds override inline code tint.
+        return reader.highlight(copy, runID)
     }
 }

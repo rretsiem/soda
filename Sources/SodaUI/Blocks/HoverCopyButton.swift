@@ -21,7 +21,7 @@ struct HoverCopyButton: View {
                 }
             } label: {
                 Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                    .font(.system(size: 11))
+                    .font(reader.typography.chromeIconFont())
                     .foregroundStyle(copied ? reader.palette.accent.color : reader.palette.secondaryText.color)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 3)

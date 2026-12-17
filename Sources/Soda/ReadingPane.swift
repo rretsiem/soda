@@ -8,9 +8,19 @@ struct ReadingPane: View {
     let scheme: SchemeKind
 
     @AppStorage(AppSettings.fontStyle) private var fontStyleRaw: String = AppSettings.defaultFontStyle.rawValue
+    @AppStorage(AppSettings.bodyFont) private var bodyFont: String = AppSettings.defaultBodyFont
+    @AppStorage(AppSettings.monoFont) private var monoFont: String = AppSettings.defaultMonoFont
+    @AppStorage(AppSettings.codeLigatures) private var codeLigatures: Bool = AppSettings.defaultCodeLigatures
     @AppStorage(AppSettings.fontScale) private var fontScale: Double = FontScale.defaultValue
     @AppStorage(AppSettings.readingWidth) private var readingWidthRaw: String = AppSettings.defaultReadingWidth.rawValue
     @AppStorage(AppSettings.checkboxWriteBack) private var checkboxWriteBack: Bool = AppSettings.defaultCheckboxWriteBack
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var scrollPosition = ScrollPosition(idType: String.self)
+    @State private var anchoredBlockID: String?
+    @State private var lastObservedFile: URL?
+    @State private var pillChange: ChangeSet?
+    @State private var highlightChange: ChangeSet?
 
     private var fontStyle: SodaFontStyle {
         SodaFontStyle(rawValue: fontStyleRaw) ?? AppSettings.defaultFontStyle
@@ -42,7 +52,12 @@ struct ReadingPane: View {
             scheme: scheme,
             palette: palette,
             syntaxPalette: syntaxPalette,
-            typography: Typography(fontStyle: fontStyle),
+            typography: Typography(
+                fontStyle: fontStyle,
+                bodyFontName: bodyFont,
+                monoFontName: monoFont,
+                codeLigatures: codeLigatures
+            ),
             fontScale: fontScale,
             baseDirectory: session.baseDirectory,
             mermaidEnabled: true,
@@ -61,60 +76,170 @@ struct ReadingPane: View {
     }
 
     var body: some View {
-        ScrollViewReader { proxy in
-            VStack(spacing: 0) {
-                if model.find.isPresented {
-                    FindBar(find: model.find, palette: palette)
-                }
+        VStack(spacing: 0) {
+            if model.find.isPresented {
+                FindBar(find: model.find, palette: palette)
+            }
 
-                if let error = model.session.loadError {
-                    HStack(spacing: 8) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(syntaxPalette.warning.color)
-                        Text(error)
-                            .font(.system(size: 13))
-                        Spacer()
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
-                    .background(syntaxPalette.warningBackground.color)
+            if let error = model.session.loadError {
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(syntaxPalette.warning.color)
+                    Text(error)
+                        .font(.system(size: 13))
+                    Spacer()
                 }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .background(syntaxPalette.warningBackground.color)
+            }
 
-                if model.session.currentFile == nil {
-                    EmptyStateView(model: model, palette: palette)
-                } else {
-                    ScrollView {
-                        MarkdownDocumentView(parsed: model.session.parsed) { block in
-                            BlockChrome(block: block)
-                        }
-                        .frame(maxWidth: readingWidth.points * fontScale, alignment: .leading)
-                        .padding(.horizontal, 40)
-                        .padding(.vertical, 36)
-                        .frame(maxWidth: .infinity)
+            if model.session.currentFile == nil {
+                EmptyStateView(model: model, palette: palette)
+            } else {
+                let changedIDs = Set(highlightChange?.changedIDs ?? [])
+                let highlightToken = highlightChange?.token
+                ScrollView {
+                    MarkdownDocumentView(parsed: model.session.parsed) { block in
+                        BlockChrome(
+                            block: block,
+                            highlightToken: changedIDs.contains(block.id) ? highlightToken : nil
+                        )
+                    }
+                    .frame(maxWidth: readingWidth.points * fontScale, alignment: .leading)
+                    .padding(.horizontal, 40)
+                    .padding(.vertical, 36)
+                    .frame(maxWidth: .infinity)
+                }
+                .scrollPosition($scrollPosition, anchor: .top)
+                .overlay(alignment: .top) {
+                    if let change = pillChange {
+                        ChangePill(
+                            change: change,
+                            palette: palette,
+                            onJump: { id in
+                                model.scrollTarget = id
+                            },
+                            onDismiss: {
+                                dismissPill(token: change.token)
+                            }
+                        )
+                        .padding(.top, 12)
+                        .transition(reduceMotion ? .identity : .opacity.combined(with: .move(edge: .top)))
                     }
                 }
             }
-            .environment(\.reader, readerContext)
-            .onChange(of: model.scrollTarget) { _, targetID in
-                guard let targetID else { return }
-                withAnimation(.easeInOut(duration: 0.2)) {
-                    proxy.scrollTo(targetID, anchor: .top)
-                }
-                model.scrollTarget = nil
+        }
+        .environment(\.reader, readerContext)
+        .environment(\.openURL, OpenURLAction { url in
+            model.openLink(url)
+        })
+        .onAppear {
+            lastObservedFile = model.session.currentFile
+        }
+        .onChange(of: scrollPosition.viewID(type: String.self)) { _, newID in
+            if let newID {
+                anchoredBlockID = newID
             }
-            .onChange(of: model.find.query) { _, _ in
-                model.find.update(blocks: model.session.parsed.blocks)
+        }
+        .onChange(of: model.session.currentFile) { _, newFile in
+            lastObservedFile = newFile
+            anchoredBlockID = nil
+            pillChange = nil
+            highlightChange = nil
+            scrollWithoutAnimation {
+                scrollPosition = ScrollPosition(idType: String.self)
+                scrollPosition.scrollTo(edge: .top)
             }
-            .onChange(of: model.session.parsed) { _, parsed in
-                if !model.find.query.isEmpty || !model.find.matches.isEmpty {
-                    model.find.update(blocks: parsed.blocks)
+        }
+        .onChange(of: model.session.lastChange) { _, change in
+            highlightChange = change
+            if reduceMotion {
+                pillChange = change
+            } else {
+                withAnimation(.easeOut(duration: 0.2)) {
+                    pillChange = change
                 }
             }
-            .onChange(of: model.find.activeMatch) { _, match in
-                guard let match else { return }
-                withAnimation(.easeInOut(duration: 0.2)) {
-                    proxy.scrollTo(match.blockID, anchor: .center)
+        }
+        .task(id: highlightChange?.token) {
+            guard let token = highlightChange?.token else { return }
+            do {
+                try await Task.sleep(for: .milliseconds(3600))
+            } catch {
+                return
+            }
+            if highlightChange?.token == token {
+                highlightChange = nil
+            }
+        }
+        .onChange(of: model.scrollTarget) { _, targetID in
+            guard let targetID else { return }
+            scrollTo(targetID, anchor: .top)
+            model.scrollTarget = nil
+        }
+        .onChange(of: model.find.query) { _, _ in
+            model.find.update(blocks: model.session.parsed.blocks)
+        }
+        .onChange(of: model.session.parsed) { oldParsed, newParsed in
+            if !model.find.query.isEmpty || !model.find.matches.isEmpty {
+                model.find.update(blocks: newParsed.blocks)
+            }
+
+            let currentFile = model.session.currentFile
+            guard currentFile != nil, currentFile == lastObservedFile else {
+                lastObservedFile = currentFile
+                anchoredBlockID = nil
+                scrollWithoutAnimation {
+                    scrollPosition.scrollTo(edge: .top)
                 }
+                return
+            }
+
+            // If the anchored block was replaced in place (e.g. streaming rewrite),
+            // stay on the block at the same index without animating.
+            if let anchorID = scrollPosition.viewID(type: String.self) ?? anchoredBlockID,
+               let oldIndex = oldParsed.blocks.firstIndex(where: { $0.id == anchorID }),
+               !newParsed.blocks.contains(where: { $0.id == anchorID }),
+               !newParsed.blocks.isEmpty {
+                let fallbackID = newParsed.blocks[min(oldIndex, newParsed.blocks.count - 1)].id
+                anchoredBlockID = fallbackID
+                scrollWithoutAnimation {
+                    scrollPosition.scrollTo(id: fallbackID, anchor: .top)
+                }
+            }
+        }
+        .onChange(of: model.find.activeMatch) { _, match in
+            guard let match else { return }
+            scrollTo(match.blockID, anchor: .center)
+        }
+    }
+
+    private func scrollTo(_ id: String, anchor: UnitPoint) {
+        if reduceMotion {
+            scrollWithoutAnimation {
+                scrollPosition.scrollTo(id: id, anchor: anchor)
+            }
+        } else {
+            withAnimation(.easeInOut(duration: 0.2)) {
+                scrollPosition.scrollTo(id: id, anchor: anchor)
+            }
+        }
+    }
+
+    private func scrollWithoutAnimation(_ action: () -> Void) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction, action)
+    }
+
+    private func dismissPill(token: UUID) {
+        guard pillChange?.token == token else { return }
+        if reduceMotion {
+            pillChange = nil
+        } else {
+            withAnimation(.easeOut(duration: 0.2)) {
+                pillChange = nil
             }
         }
     }

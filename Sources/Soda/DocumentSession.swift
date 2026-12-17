@@ -10,6 +10,7 @@ final class DocumentSession {
     var folderEntries: [FolderEntry] = []
     var rawSource: String = ""
     var parsed: ParsedMarkdown = ParsedMarkdown(blocks: [], outline: [])
+    var lastChange: ChangeSet?
     var loadError: String?
     var recentFiles: [URL] = []
 
@@ -55,6 +56,7 @@ final class DocumentSession {
                 currentFile = nil
                 rawSource = ""
                 parsed = ParsedMarkdown(blocks: [], outline: [])
+                lastChange = nil
                 loadError = nil
             }
             return true
@@ -94,6 +96,7 @@ final class DocumentSession {
 
     private func openFile(_ file: URL, keepRootFolder: Bool) {
         currentFile = file
+        lastChange = nil
         if !keepRootFolder || rootFolder == nil {
             let parent = file.deletingLastPathComponent()
             rootFolder = parent
@@ -108,9 +111,16 @@ final class DocumentSession {
         do {
             let text = try String(contentsOf: file, encoding: .utf8)
             guard forceParse || text != rawSource else { return }
+            let previousBlocks = parsed.blocks
+            let nextParsed = ParsedMarkdown.parse(text)
             rawSource = text
-            parsed = ParsedMarkdown.parse(text)
+            parsed = nextParsed
             loadError = nil
+            if !forceParse {
+                lastChange = ChangeSet(
+                    changedIDs: BlockDiff.changedIDs(old: previousBlocks, new: nextParsed.blocks)
+                )
+            }
         } catch {
             loadError = "Unable to read \(file.lastPathComponent): \(error.localizedDescription)"
         }

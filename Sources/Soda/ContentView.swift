@@ -37,7 +37,9 @@ struct ContentView: View {
         } detail: {
             VStack(spacing: 0) {
                 ReadingPane(model: model, theme: theme, scheme: scheme)
-                StatusBar(model: model, palette: palette)
+                if !model.focus.isOn {
+                    StatusBar(model: model, palette: palette)
+                }
             }
             .background(palette.background.color)
             .overlay {
@@ -73,6 +75,7 @@ struct ContentView: View {
                 .help("Toggle Document Outline (⌘⇧O)")
             }
         }
+        .toolbarVisibility(model.focus.isOn ? .hidden : .automatic, for: .windowToolbar)
         .preferredColorScheme(appearance.colorScheme)
         .onAppear {
             if target == nil {
@@ -102,6 +105,11 @@ struct ContentView: View {
         }
         .onDrop(of: [.fileURL], isTargeted: $model.isDropTargeted) { providers in
             model.handleDrop(providers: providers)
+        }
+        .onExitCommand {
+            if model.focus.isOn && !model.find.isPresented {
+                model.exitFocusMode()
+            }
         }
         .focusedSceneValue(\.windowModel, model)
     }

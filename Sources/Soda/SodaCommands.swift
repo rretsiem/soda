@@ -23,6 +23,11 @@ struct SodaCommands: Commands {
             }
             .keyboardShortcut("o", modifiers: [.command, .shift])
 
+            Button(model?.focus.isOn == true ? "Exit Focus Mode" : "Enter Focus Mode") {
+                model?.toggleFocusMode()
+            }
+            .keyboardShortcut("f", modifiers: [.command, .shift])
+
             Divider()
 
             Button("Zoom In") {

@@ -20,10 +20,10 @@ struct CalloutView: View {
             VStack(alignment: .leading, spacing: 8 * reader.fontScale) {
                 HStack(spacing: 6) {
                     Image(systemName: kind.symbolName)
-                        .font(.system(size: 14 * reader.fontScale, weight: .semibold))
+                        .font(reader.typography.calloutIconFont(scale: reader.fontScale))
                         .accessibilityHidden(true)
                     Text(kind.label)
-                        .font(.system(size: 14 * reader.fontScale, weight: .bold, design: reader.typography.fontStyle.design))
+                        .font(reader.typography.calloutTitleFont(scale: reader.fontScale))
                 }
                 .foregroundStyle(colors.title.color)
 

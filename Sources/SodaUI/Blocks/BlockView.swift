@@ -17,7 +17,8 @@ struct BlockView: View {
         case .paragraph(let id, let content):
             InlineText(content, runID: id)
                 .font(reader.typography.bodyFont(scale: fontScale))
-                .lineSpacing(reader.typography.bodyLineSpacing(scale: fontScale))
+                .tracking(reader.typography.bodyTracking)
+                .lineHeight(.multiple(factor: reader.typography.bodyLineHeight))
                 .fixedSize(horizontal: false, vertical: true)
 
         case .codeBlock(let id, let language, let code):
@@ -55,7 +56,6 @@ struct BlockView: View {
             Rectangle()
                 .fill(palette.border.color)
                 .frame(height: 1)
-                .padding(.vertical, 10)
 
         case .image(_, let source, let alt):
             MarkdownImageView(source: source, alt: alt)
@@ -65,9 +65,11 @@ struct BlockView: View {
     @ViewBuilder
     private func headingView(id: String, level: Int, content: AttributedString) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            InlineText(content, runID: id)
+            InlineText(content, runID: id, fontSize: reader.typography.headingSize(level: level, scale: fontScale))
                 .font(reader.typography.headingFont(level: level, scale: fontScale))
-                .foregroundStyle(level == 6 ? palette.secondaryText.color : palette.text.color)
+                .tracking(reader.typography.headingTracking(level: level))
+                .lineHeight(.multiple(factor: reader.typography.headingLineHeight(level: level)))
+                .foregroundStyle(palette.text.color)
                 .fixedSize(horizontal: false, vertical: true)
             if level == 1 || level == 2 {
                 Rectangle()
@@ -75,7 +77,6 @@ struct BlockView: View {
                     .frame(height: 1)
             }
         }
-        .padding(.top, reader.typography.headingTopPadding(level: level))
     }
 
     @ViewBuilder
@@ -89,7 +90,7 @@ struct BlockView: View {
                     BlockView(block: child)
                 }
             }
-            .foregroundStyle(palette.secondaryText.color)
+            .foregroundStyle(palette.text.color)
         }
         .padding(.vertical, 2)
     }

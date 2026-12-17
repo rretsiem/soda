@@ -16,16 +16,21 @@ public struct MarkdownDocumentView<Chrome: ViewModifier>: View {
     }
 
     public var body: some View {
-        LazyVStack(alignment: .leading, spacing: 14 * reader.fontScale) {
+        LazyVStack(alignment: .leading, spacing: 0) {
             if let frontmatter = parsed.frontmatter {
                 FrontmatterCard(frontmatter: frontmatter)
+                    .padding(.bottom, reader.typography.frontmatterBottomSpacing(scale: reader.fontScale))
             }
             ForEach(parsed.blocks) { block in
+                let spacing = reader.typography.blockSpacing(for: block, scale: reader.fontScale)
                 BlockView(block: block)
                     .modifier(chrome(block))
+                    .padding(.top, spacing.top)
+                    .padding(.bottom, spacing.bottom)
                     .id(block.id)
             }
         }
+        .scrollTargetLayout()
         .textSelection(.enabled)
         .foregroundStyle(reader.palette.text.color)
         .tint(reader.palette.accent.color)

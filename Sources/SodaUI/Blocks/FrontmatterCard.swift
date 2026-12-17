@@ -31,18 +31,18 @@ public struct FrontmatterCard: View {
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                        .font(.system(size: 11 * fontScale, weight: .semibold))
+                        .font(reader.typography.metadataChevronFont(scale: fontScale))
                         .foregroundStyle(palette.secondaryText.color)
                         .frame(width: 12)
                     Text(titleValue ?? fieldCountLabel)
-                        .font(.system(size: 13 * fontScale, weight: titleValue == nil ? .regular : .medium, design: reader.typography.fontStyle.design))
+                        .font(reader.typography.metadataFont(scale: fontScale, weight: titleValue == nil ? .regular : .medium))
                         .foregroundStyle(titleValue == nil ? palette.secondaryText.color : palette.text.color)
                         .lineLimit(1)
                         .truncationMode(.tail)
                     Spacer(minLength: 8)
                     if titleValue != nil {
                         Text(fieldCountLabel)
-                            .font(.system(size: 12 * fontScale, design: reader.typography.fontStyle.design))
+                            .font(reader.typography.metadataCaptionFont(scale: fontScale))
                             .foregroundStyle(palette.secondaryText.color)
                     }
                 }
@@ -63,10 +63,10 @@ public struct FrontmatterCard: View {
                     ForEach(Array(frontmatter.fields.enumerated()), id: \.offset) { _, field in
                         GridRow {
                             Text(field.key)
-                                .font(.system(size: 13 * fontScale, weight: .medium, design: reader.typography.fontStyle.design))
+                                .font(reader.typography.metadataFont(scale: fontScale, weight: .medium))
                                 .foregroundStyle(palette.secondaryText.color)
                             Text(field.value)
-                                .font(.system(size: 13 * fontScale, design: reader.typography.fontStyle.design))
+                                .font(reader.typography.metadataFont(scale: fontScale))
                                 .foregroundStyle(palette.text.color)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .gridColumnAlignment(.leading)

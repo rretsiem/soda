@@ -27,7 +27,7 @@ struct CodeBlockView: View {
                 } else {
                     Text(reader.highlight(cachedHighlight ?? AttributedString(code), blockID))
                         .font(reader.typography.codeFont(scale: fontScale))
-                        .lineSpacing(reader.typography.codeLineSpacing(scale: fontScale))
+                        .lineHeight(.multiple(factor: reader.typography.codeLineHeight))
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(14)
                 }
@@ -45,7 +45,7 @@ struct CodeBlockView: View {
             HStack(spacing: 8) {
                 if let language {
                     Text(language)
-                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .font(reader.typography.codeLanguageFont())
                         .foregroundStyle(palette.secondaryText.color)
                 }
                 HoverCopyButton(isVisible: isHovering, helpText: "Copy code") {
@@ -69,6 +69,7 @@ struct CodeBlockView: View {
                 let lineText = AttributedString(display.isEmpty ? " " : display)
                 Text(reader.highlight(lineText, "\(blockID)/L\(offset)"))
                     .font(reader.typography.codeFont(scale: fontScale))
+                    .lineHeight(.multiple(factor: reader.typography.codeLineHeight))
                     .foregroundStyle(syntax.color(for: token.kind, palette: palette).color)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 14)
