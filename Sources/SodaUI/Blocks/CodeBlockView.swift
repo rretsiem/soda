@@ -9,6 +9,14 @@ struct CodeBlockView: View {
     @Environment(\.reader) private var reader
     @State private var isHovering = false
     @State private var cachedHighlight: AttributedString?
+    @State private var cachedDiffTokens: [SyntaxToken]?
+
+    private struct HighlightKey: Equatable {
+        let language: String?
+        let theme: SodaTheme
+        let scheme: SchemeKind
+        let code: String
+    }
 
     private var palette: ThemePalette { reader.palette }
     private var syntax: SyntaxPalette { reader.syntaxPalette }
@@ -57,14 +65,23 @@ struct CodeBlockView: View {
         .onHover { isHovering = $0 }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(language.map { "Code, \($0)" } ?? "Code block")
-        .task(id: "\(language ?? ""):\(reader.theme.rawValue):\(reader.scheme.rawValue):\(code)") {
-            guard !isDiff else { return }
-            cachedHighlight = highlightedCode
+        .task(id: HighlightKey(language: language, theme: reader.theme, scheme: reader.scheme, code: code)) {
+            let code = self.code
+            let language = self.language
+            let tokens = await Task.detached(priority: .userInitiated) {
+                SyntaxHighlighter.highlight(code, language: language)
+            }.value
+            guard !Task.isCancelled else { return }
+            if isDiff {
+                cachedDiffTokens = tokens
+            } else {
+                cachedHighlight = buildAttributedString(from: tokens)
+            }
         }
     }
 
     private var diffBody: some View {
-        let tokens = SyntaxHighlighter.highlight(code, language: language)
+        let tokens = cachedDiffTokens ?? [SyntaxToken(text: code, kind: .plain)]
         return VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(tokens.enumerated()), id: \.offset) { offset, token in
                 let display = token.text.hasSuffix("\n") ? String(token.text.dropLast()) : token.text
@@ -82,8 +99,7 @@ struct CodeBlockView: View {
         .padding(.vertical, 8)
     }
 
-    private var highlightedCode: AttributedString {
-        let tokens = SyntaxHighlighter.highlight(code, language: language)
+    private func buildAttributedString(from tokens: [SyntaxToken]) -> AttributedString {
         var result = AttributedString()
         for token in tokens {
             var segment = AttributedString(token.text)

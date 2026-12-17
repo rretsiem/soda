@@ -25,6 +25,11 @@ struct ReadingPane: View {
     @State private var highlightChange: ChangeSet?
     @State private var isNearBottom = true
 
+    private struct FindSnapshot: Equatable {
+        let query: String
+        let blocks: [MarkdownBlock]
+    }
+
     private var fontStyle: SodaFontStyle {
         SodaFontStyle(rawValue: fontStyleRaw) ?? AppSettings.defaultFontStyle
     }
@@ -210,13 +215,27 @@ struct ReadingPane: View {
             scrollTo(targetID, anchor: .top)
             model.scrollTarget = nil
         }
-        .onChange(of: model.find.query) { _, _ in
-            model.find.update(blocks: model.session.parsed.blocks)
+        .onChange(of: model.find.query) { _, newQuery in
+            if newQuery.isEmpty {
+                model.find.clearMatches()
+            }
+        }
+        .task(id: FindSnapshot(query: model.find.query, blocks: model.session.parsed.blocks)) {
+            let query = model.find.query
+            guard !query.isEmpty else {
+                model.find.clearMatches()
+                return
+            }
+            let blocks = model.session.parsed.blocks
+            let matches = await Task.detached(priority: .userInitiated) {
+                FindMatcher.matches(in: blocks, query: query)
+            }.value
+            guard !Task.isCancelled,
+                  model.find.query == query,
+                  model.session.parsed.blocks == blocks else { return }
+            model.find.applyMatches(matches)
         }
         .onChange(of: model.session.parsed) { oldParsed, newParsed in
-            if !model.find.query.isEmpty || !model.find.matches.isEmpty {
-                model.find.update(blocks: newParsed.blocks)
-            }
 
             let currentFile = model.session.currentFile
             guard currentFile != nil, currentFile == lastObservedFile else {

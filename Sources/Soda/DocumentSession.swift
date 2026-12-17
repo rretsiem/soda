@@ -15,6 +15,12 @@ final class DocumentSession {
     var recentFiles: [URL] = []
 
     private var watcher: FileWatcher?
+    private var loadGeneration: UInt64 = 0
+    private var loadTask: Task<Void, Never>?
+    private var scanTask: Task<Void, Never>?
+    private var writeTask: Task<Void, Never>?
+    private var pendingWrites = 0
+    private var reloadAfterWrites = false
     private static let recentKey = AppSettings.recentFiles
 
     init() {
@@ -48,17 +54,17 @@ final class DocumentSession {
 
         if isDir.boolValue {
             rootFolder = standardized
-            folderEntries = FolderScanner.scan(directory: standardized)
-            if let initial = pickInitialFile(in: folderEntries) {
-                openFile(initial, keepRootFolder: true)
-            } else {
-                stopWatching()
-                currentFile = nil
-                rawSource = ""
-                parsed = ParsedMarkdown(blocks: [], outline: [])
-                lastChange = nil
-                loadError = nil
-            }
+            folderEntries = []
+            stopWatching()
+            loadTask?.cancel()
+            loadTask = nil
+            loadGeneration &+= 1
+            currentFile = nil
+            rawSource = ""
+            parsed = ParsedMarkdown(blocks: [], outline: [])
+            lastChange = nil
+            loadError = nil
+            scanFolder(standardized, openInitialFile: true)
             return true
         } else {
             openFile(standardized, keepRootFolder: false)
@@ -77,19 +83,38 @@ final class DocumentSession {
 
     func applyInlineEdit(_ updated: String, errorPrefix: String) {
         guard let file = currentFile else { return }
-        do {
-            try updated.write(to: file, atomically: true, encoding: .utf8)
-            rawSource = updated
-            parsed = ParsedMarkdown.parse(updated)
-            loadError = nil
-        } catch {
-            loadError = "\(errorPrefix): \(error.localizedDescription)"
+        loadTask?.cancel()
+        loadTask = nil
+        loadGeneration &+= 1
+        rawSource = updated
+        parsed = ParsedMarkdown.parse(updated)
+        loadError = nil
+
+        pendingWrites += 1
+        let previousWrite = writeTask
+        writeTask = Task { [weak self] in
+            await previousWrite?.value
+            do {
+                try await FileWriteQueue.shared.write(updated, to: file)
+            } catch {
+                if let self, self.currentFile == file {
+                    self.loadError = "\(errorPrefix): \(error.localizedDescription)"
+                }
+            }
+            guard let self else { return }
+            self.pendingWrites -= 1
+            if self.pendingWrites == 0, self.reloadAfterWrites {
+                self.reloadAfterWrites = false
+                if let current = self.currentFile {
+                    self.loadFileContents(current, forceParse: false)
+                }
+            }
         }
     }
 
     func refreshFolder() {
         guard let root = rootFolder else { return }
-        folderEntries = FolderScanner.scan(directory: root)
+        scanFolder(root, openInitialFile: false)
     }
 
     func stopWatching() {
@@ -103,29 +128,66 @@ final class DocumentSession {
         if !keepRootFolder || rootFolder == nil {
             let parent = file.deletingLastPathComponent()
             rootFolder = parent
-            folderEntries = FolderScanner.scan(directory: parent)
+            scanFolder(parent, openInitialFile: false)
         }
         recordRecent(file)
         loadFileContents(file, forceParse: true)
         startWatching(file)
     }
 
-    private func loadFileContents(_ file: URL, forceParse: Bool) {
-        do {
-            let text = try String(contentsOf: file, encoding: .utf8)
-            guard forceParse || text != rawSource else { return }
-            let previousBlocks = parsed.blocks
-            let nextParsed = ParsedMarkdown.parse(text)
-            rawSource = text
-            parsed = nextParsed
-            loadError = nil
-            if !forceParse {
-                lastChange = ChangeSet(
-                    changedIDs: BlockDiff.changedIDs(old: previousBlocks, new: nextParsed.blocks)
-                )
+    private func scanFolder(_ directory: URL, openInitialFile: Bool) {
+        scanTask?.cancel()
+        scanTask = Task { [weak self] in
+            let entries = await Task.detached(priority: .utility) {
+                FolderScanner.scan(directory: directory)
+            }.value
+            guard !Task.isCancelled, let self, self.rootFolder == directory else { return }
+            self.folderEntries = entries
+            if openInitialFile, self.currentFile == nil, let initial = self.pickInitialFile(in: entries) {
+                self.openFile(initial, keepRootFolder: true)
             }
-        } catch {
-            loadError = "Unable to read \(file.lastPathComponent): \(error.localizedDescription)"
+        }
+    }
+
+    private func loadFileContents(_ file: URL, forceParse: Bool) {
+        loadTask?.cancel()
+        loadGeneration &+= 1
+        let generation = loadGeneration
+        let expectedSource = forceParse ? nil : rawSource
+        let previousBlocks = forceParse ? [] : parsed.blocks
+
+        loadTask = Task { [weak self] in
+            let result: Result<(String, ParsedMarkdown, [String])?, Error> = await Task.detached(priority: .userInitiated) {
+                do {
+                    let text = try String(contentsOf: file, encoding: .utf8)
+                    if let expectedSource, text == expectedSource {
+                        return .success(nil)
+                    }
+                    let nextParsed = ParsedMarkdown.parse(text)
+                    let changedIDs = forceParse ? [] : BlockDiff.changedIDs(old: previousBlocks, new: nextParsed.blocks)
+                    return .success((text, nextParsed, changedIDs))
+                } catch {
+                    return .failure(error)
+                }
+            }.value
+
+            guard !Task.isCancelled,
+                  let self,
+                  self.loadGeneration == generation,
+                  self.currentFile == file else { return }
+
+            switch result {
+            case .success(let loaded):
+                guard let (text, nextParsed, changedIDs) = loaded else { return }
+                self.rawSource = text
+                self.parsed = nextParsed
+                self.loadError = nil
+                if !forceParse {
+                    self.lastChange = ChangeSet(changedIDs: changedIDs)
+                }
+            case .failure(let error):
+                self.loadError = "Unable to read \(file.lastPathComponent): \(error.localizedDescription)"
+            }
         }
     }
 
@@ -134,6 +196,10 @@ final class DocumentSession {
         let newWatcher = FileWatcher(url: file) { [weak self] in
             Task { @MainActor [weak self] in
                 guard let self, self.currentFile == file else { return }
+                if self.pendingWrites > 0 {
+                    self.reloadAfterWrites = true
+                    return
+                }
                 self.loadFileContents(file, forceParse: false)
             }
         }

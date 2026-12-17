@@ -3,19 +3,29 @@ import SodaCore
 import SwiftUI
 import WebKit
 
-/// On-demand Mermaid diagram renderer using macOS's built-in WebKit and bundled offline mermaid.min.js.
-/// Only instantiated for `mermaid` fenced code blocks so plain Markdown stays 100% pure SwiftUI.
+/// Renders a `mermaid` fenced code block via the shared offscreen `MermaidRenderer` and displays
+/// the resulting Retina `NSImage` from cache so documents with many diagrams share one WebContent process.
 struct MermaidBlockView: View {
     let source: String
 
     @Environment(\.reader) private var reader
-    @State private var renderedHeight: CGFloat = 180
+    @Environment(\.displayScale) private var displayScale
+    @State private var bucketWidth: CGFloat = 0
+    @State private var renderedImage: NSImage?
     @State private var renderError: String?
     @State private var showSource = false
     @State private var isHovering = false
 
     private var palette: ThemePalette { reader.palette }
     private var fontScale: Double { reader.fontScale }
+
+    private struct RenderKey: Equatable {
+        let source: String
+        let theme: SodaTheme
+        let scheme: SchemeKind
+        let width: Int
+        let scale: Int
+    }
 
     private var accessibilityLabel: String {
         let firstLine = source
@@ -55,16 +65,68 @@ struct MermaidBlockView: View {
                             .padding(14)
                     }
                 } else {
-                    MermaidWebView(
+                    Group {
+                        if let image = renderedImage {
+                            Image(nsImage: image)
+                                .resizable()
+                                .aspectRatio(contentMode: .fit)
+                                .frame(maxWidth: image.size.width)
+                                .frame(maxWidth: .infinity)
+                        } else {
+                            ProgressView()
+                                .controlSize(.small)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 120)
+                        }
+                    }
+                    .padding(12)
+                    .task(id: RenderKey(
                         source: source,
                         theme: reader.theme,
                         scheme: reader.scheme,
-                        palette: palette,
-                        renderedHeight: $renderedHeight,
-                        renderError: $renderError
-                    )
-                    .frame(height: max(80, renderedHeight))
-                    .padding(12)
+                        width: Int(bucketWidth),
+                        scale: Int(displayScale * 10)
+                    )) {
+                        guard bucketWidth > 0 else { return }
+                        if let cached = MermaidRenderer.shared.cachedImage(
+                            source: source,
+                            theme: reader.theme,
+                            scheme: reader.scheme,
+                            width: bucketWidth,
+                            scale: displayScale
+                        ) {
+                            renderedImage = cached
+                            renderError = nil
+                            return
+                        }
+                        do {
+                            let image = try await MermaidRenderer.shared.render(
+                                source: source,
+                                theme: reader.theme,
+                                scheme: reader.scheme,
+                                palette: palette,
+                                width: bucketWidth,
+                                scale: displayScale
+                            )
+                            guard !Task.isCancelled else { return }
+                            renderedImage = image
+                            renderError = nil
+                        } catch is CancellationError {
+                            return
+                        } catch {
+                            guard !Task.isCancelled else { return }
+                            renderedImage = nil
+                            renderError = error.localizedDescription
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { _, newWidth in
+                guard newWidth > 0 else { return }
+                let bucket = max(160, ((newWidth - 24) / 40).rounded(.down) * 40)
+                if bucket != bucketWidth {
+                    bucketWidth = bucket
                 }
             }
             .background(
@@ -117,187 +179,354 @@ struct MermaidBlockView: View {
     }
 }
 
-private struct MermaidWebView: NSViewRepresentable {
-    let source: String
-    let theme: SodaTheme
-    let scheme: SchemeKind
-    let palette: ThemePalette
-    @Binding var renderedHeight: CGFloat
-    @Binding var renderError: String?
+private enum MermaidRenderError: LocalizedError {
+    case missingScript
+    case timedOut
+    case script(String)
 
-    func makeCoordinator() -> Coordinator {
-        Coordinator(renderedHeight: $renderedHeight, renderError: $renderError)
-    }
-
-    func makeNSView(context: Context) -> WKWebView {
-        let contentController = WKUserContentController()
-        contentController.add(context.coordinator, name: "mermaid")
-
-        let config = WKWebViewConfiguration()
-        config.userContentController = contentController
-
-        let webView = TransparentScrollPassWebView(frame: .zero, configuration: config)
-        webView.setValue(false, forKey: "drawsBackground")
-        webView.navigationDelegate = context.coordinator
-
-        context.coordinator.loadDiagram(in: webView, source: source, theme: theme, scheme: scheme, palette: palette)
-        return webView
-    }
-
-    func updateNSView(_ webView: WKWebView, context: Context) {
-        context.coordinator.loadDiagramIfChanged(in: webView, source: source, theme: theme, scheme: scheme, palette: palette)
-    }
-
-    static func dismantleNSView(_ webView: WKWebView, coordinator: Coordinator) {
-        webView.configuration.userContentController.removeScriptMessageHandler(forName: "mermaid")
-    }
-
-    @MainActor
-    final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
-        @Binding var renderedHeight: CGFloat
-        @Binding var renderError: String?
-        private var lastKey: String?
-
-        init(renderedHeight: Binding<CGFloat>, renderError: Binding<String?>) {
-            _renderedHeight = renderedHeight
-            _renderError = renderError
-        }
-
-        func loadDiagramIfChanged(in webView: WKWebView, source: String, theme: SodaTheme, scheme: SchemeKind, palette: ThemePalette) {
-            let key = reloadKey(theme: theme, scheme: scheme, source: source)
-            guard key != lastKey else { return }
-            loadDiagram(in: webView, source: source, theme: theme, scheme: scheme, palette: palette)
-        }
-
-        func loadDiagram(in webView: WKWebView, source: String, theme: SodaTheme, scheme: SchemeKind, palette: ThemePalette) {
-            lastKey = reloadKey(theme: theme, scheme: scheme, source: source)
-            guard let scriptURL = locateMermaidScript() else {
-                renderError = "Bundled mermaid.min.js not found in app resources."
-                return
-            }
-
-            let escapedSource = encodeJSONForScript(source, fallback: "\"\"")
-            let escapedThemeVariables = encodeJSONForScript(
-                MermaidTheme.variables(palette: palette, scheme: scheme),
-                fallback: "{}"
-            )
-
-            let html = """
-            <!doctype html>
-            <html>
-            <head>
-            <meta charset="utf-8">
-            <meta name="viewport" content="width=device-width, initial-scale=1">
-            <style>
-              html, body {
-                margin: 0;
-                padding: 0;
-                background: transparent;
-                overflow-x: auto;
-                overflow-y: hidden;
-                font-family: -apple-system, BlinkMacSystemFont, sans-serif;
-              }
-              #container {
-                display: flex;
-                justify-content: center;
-                padding: 8px 4px;
-              }
-              #container svg {
-                max-width: 100%;
-                height: auto;
-              }
-            </style>
-            <script src="\(scriptURL.lastPathComponent)"></script>
-            </head>
-            <body>
-            <div id="container"></div>
-            <script>
-              (async () => {
-                try {
-                  const themeVariables = \(escapedThemeVariables);
-                  // Mermaid's base theme checks darkMode truthiness; coerce the JSON string to boolean.
-                  themeVariables.darkMode = themeVariables.darkMode === "true";
-                  mermaid.initialize({
-                    startOnLoad: false,
-                    theme: "base",
-                    themeVariables,
-                    securityLevel: "strict",
-                    fontFamily: "-apple-system, BlinkMacSystemFont, sans-serif"
-                  });
-                  const definition = \(escapedSource);
-                  const { svg } = await mermaid.render("soda-mermaid-svg", definition);
-                  const container = document.getElementById("container");
-                  container.innerHTML = svg;
-                  requestAnimationFrame(() => {
-                    const rect = container.getBoundingClientRect();
-                    window.webkit.messageHandlers.mermaid.postMessage({ height: Math.ceil(rect.height) });
-                  });
-                } catch (err) {
-                  window.webkit.messageHandlers.mermaid.postMessage({ error: String(err && err.message ? err.message : err) });
-                }
-              })();
-            </script>
-            </body>
-            </html>
-            """
-
-            webView.loadHTMLString(html, baseURL: scriptURL.deletingLastPathComponent())
-        }
-
-        func userContentController(
-            _ userContentController: WKUserContentController,
-            didReceive message: WKScriptMessage
-        ) {
-            guard let body = message.body as? [String: Any] else { return }
-            let height = body["height"] as? CGFloat ?? (body["height"] as? Double).map { CGFloat($0) }
-            let error = body["error"] as? String
-            if let error {
-                renderError = error
-            } else if let height {
-                renderError = nil
-                renderedHeight = height
-            }
-        }
-
-        private func reloadKey(theme: SodaTheme, scheme: SchemeKind, source: String) -> String {
-            "\(theme.rawValue):\(scheme.rawValue):\(source)"
-        }
-
-        private func encodeJSONForScript<T: Encodable>(_ value: T, fallback: String) -> String {
-            (try? JSONEncoder().encode(value))
-                .flatMap { String(data: $0, encoding: .utf8) }
-                .map {
-                    $0.replacingOccurrences(of: "</", with: "<\\/")
-                        .replacingOccurrences(of: "<!--", with: "<\\!--")
-                } ?? fallback
-        }
-
-        private func locateMermaidScript() -> URL? {
-            // Check Bundle.main paths first without touching Bundle.module (which fatalErrors if missing in a custom .app).
-            if let nested = Bundle.main.resourceURL?.appendingPathComponent("Soda_SodaUI.bundle/Contents/Resources/mermaid.min.js"),
-               FileManager.default.fileExists(atPath: nested.path) {
-                return nested
-            }
-            if let direct = Bundle.main.resourceURL?.appendingPathComponent("mermaid.min.js"),
-               FileManager.default.fileExists(atPath: direct.path) {
-                return direct
-            }
-            if let moduleURL = Bundle.module.resourceURL?.appendingPathComponent("mermaid.min.js"),
-               FileManager.default.fileExists(atPath: moduleURL.path) {
-                return moduleURL
-            }
-            return nil
+    var errorDescription: String? {
+        switch self {
+        case .missingScript:
+            "Bundled mermaid.min.js not found in app resources."
+        case .timedOut:
+            "Mermaid diagram rendering timed out."
+        case .script(let message):
+            message
         }
     }
 }
 
-/// Forwards vertical scroll-wheel events to the enclosing SwiftUI ScrollView so scrolling never traps inside a diagram.
-private final class TransparentScrollPassWebView: WKWebView {
-    override func scrollWheel(with event: NSEvent) {
-        if abs(event.scrollingDeltaY) > abs(event.scrollingDeltaX) {
-            nextResponder?.scrollWheel(with: event)
-        } else {
-            super.scrollWheel(with: event)
+/// Shared offscreen `WKWebView` worker that serializes Mermaid renders and caches Retina snapshots.
+@MainActor
+final class MermaidRenderer: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
+    static let shared = MermaidRenderer()
+
+    private struct Request {
+        let id: UInt64
+        let source: String
+        let theme: SodaTheme
+        let scheme: SchemeKind
+        let palette: ThemePalette
+        let width: CGFloat
+        let scale: CGFloat
+        let key: NSString
+        let scriptURL: URL
+        let continuation: CheckedContinuation<NSImage, Error>
+    }
+
+    private let cache: NSCache<NSString, NSImage> = {
+        let cache = NSCache<NSString, NSImage>()
+        cache.countLimit = 48
+        return cache
+    }()
+
+    // Hosting the offscreen WKWebView in an unshown NSWindow gives WebKit a Retina backing scale factor.
+    private var hostWindow: NSWindow?
+    private var webView: WKWebView?
+    private var nextRequestID: UInt64 = 0
+    private var queue: [Request] = []
+    private var active: Request?
+    private var timeoutTask: Task<Void, Never>?
+
+    private override init() {
+        super.init()
+    }
+
+    func cachedImage(
+        source: String,
+        theme: SodaTheme,
+        scheme: SchemeKind,
+        width: CGFloat,
+        scale: CGFloat
+    ) -> NSImage? {
+        cache.object(forKey: cacheKey(theme: theme, scheme: scheme, width: width, scale: scale, source: source))
+    }
+
+    func render(
+        source: String,
+        theme: SodaTheme,
+        scheme: SchemeKind,
+        palette: ThemePalette,
+        width: CGFloat,
+        scale: CGFloat
+    ) async throws -> NSImage {
+        let key = cacheKey(theme: theme, scheme: scheme, width: width, scale: scale, source: source)
+        if let cached = cache.object(forKey: key) {
+            return cached
         }
+        guard let scriptURL = locateMermaidScript() else {
+            throw MermaidRenderError.missingScript
+        }
+
+        nextRequestID &+= 1
+        let requestID = nextRequestID
+
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                if Task.isCancelled {
+                    continuation.resume(throwing: CancellationError())
+                    return
+                }
+                let request = Request(
+                    id: requestID,
+                    source: source,
+                    theme: theme,
+                    scheme: scheme,
+                    palette: palette,
+                    width: width,
+                    scale: scale,
+                    key: key,
+                    scriptURL: scriptURL,
+                    continuation: continuation
+                )
+                queue.append(request)
+                drainQueueIfIdle()
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in
+                self?.cancelQueued(id: requestID)
+            }
+        }
+    }
+
+    private func cancelQueued(id: UInt64) {
+        guard let index = queue.firstIndex(where: { $0.id == id }) else { return }
+        let removed = queue.remove(at: index)
+        removed.continuation.resume(throwing: CancellationError())
+    }
+
+    private func drainQueueIfIdle() {
+        guard active == nil, !queue.isEmpty else { return }
+        let request = queue.removeFirst()
+
+        if let cached = cache.object(forKey: request.key) {
+            request.continuation.resume(returning: cached)
+            drainQueueIfIdle()
+            return
+        }
+
+        active = request
+        let view = ensureWebView(width: request.width)
+        resize(view, to: CGSize(width: request.width, height: 100))
+
+        let html = buildHTML(for: request)
+        timeoutTask?.cancel()
+        timeoutTask = Task { @MainActor [weak self] in
+            do {
+                try await Task.sleep(for: .seconds(10))
+            } catch {
+                return
+            }
+            self?.finishActive(id: request.id, result: .failure(MermaidRenderError.timedOut))
+        }
+        view.loadHTMLString(html, baseURL: request.scriptURL.deletingLastPathComponent())
+    }
+
+    private func finishActive(id: UInt64, result: Result<NSImage, Error>) {
+        guard let current = active, current.id == id else { return }
+        active = nil
+        timeoutTask?.cancel()
+        timeoutTask = nil
+        switch result {
+        case .success(let image):
+            cache.setObject(image, forKey: current.key)
+            current.continuation.resume(returning: image)
+        case .failure(let error):
+            current.continuation.resume(throwing: error)
+        }
+        drainQueueIfIdle()
+    }
+
+    private func ensureWebView(width: CGFloat) -> WKWebView {
+        if let webView {
+            return webView
+        }
+        let contentController = WKUserContentController()
+        contentController.add(self, name: "mermaid")
+
+        let config = WKWebViewConfiguration()
+        config.userContentController = contentController
+
+        let initialRect = CGRect(origin: .zero, size: CGSize(width: width, height: 100))
+        let view = WKWebView(frame: initialRect, configuration: config)
+        view.setValue(false, forKey: "drawsBackground")
+        view.navigationDelegate = self
+
+        let window = NSWindow(
+            contentRect: initialRect,
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.isReleasedWhenClosed = false
+        window.contentView = view
+
+        self.hostWindow = window
+        self.webView = view
+        return view
+    }
+
+    private func resize(_ view: WKWebView, to size: CGSize) {
+        hostWindow?.setContentSize(size)
+        view.setFrameSize(size)
+        view.layoutSubtreeIfNeeded()
+    }
+
+    func userContentController(
+        _ userContentController: WKUserContentController,
+        didReceive message: WKScriptMessage
+    ) {
+        guard let body = message.body as? [String: Any],
+              let idNumber = body["id"] as? NSNumber else { return }
+        let requestID = idNumber.uint64Value
+        guard let current = active, current.id == requestID else { return }
+
+        if let error = body["error"] as? String {
+            finishActive(id: requestID, result: .failure(MermaidRenderError.script(error)))
+            return
+        }
+
+        let rawHeight = body["height"] as? CGFloat ?? (body["height"] as? Double).map { CGFloat($0) }
+        guard let rawHeight else { return }
+        let size = CGSize(width: current.width, height: max(1, ceil(rawHeight)))
+
+        guard let view = webView else { return }
+        resize(view, to: size)
+
+        let config = WKSnapshotConfiguration()
+        config.rect = CGRect(origin: .zero, size: size)
+        config.snapshotWidth = NSNumber(value: Double(size.width))
+        config.afterScreenUpdates = true
+
+        Task { @MainActor [weak self] in
+            do {
+                let image = try await view.takeSnapshot(configuration: config)
+                image.size = size
+                self?.finishActive(id: requestID, result: .success(image))
+            } catch {
+                self?.finishActive(id: requestID, result: .failure(error))
+            }
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        guard let current = active else { return }
+        let nsError = error as NSError
+        guard !(nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled) else { return }
+        finishActive(id: current.id, result: .failure(error))
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        guard let current = active else { return }
+        let nsError = error as NSError
+        guard !(nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled) else { return }
+        finishActive(id: current.id, result: .failure(error))
+    }
+
+    private func buildHTML(for request: Request) -> String {
+        let escapedSource = encodeJSONForScript(request.source, fallback: "\"\"")
+        let escapedThemeVariables = encodeJSONForScript(
+            MermaidTheme.variables(palette: request.palette, scheme: request.scheme),
+            fallback: "{}"
+        )
+
+        return """
+        <!doctype html>
+        <html>
+        <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <style>
+          html, body {
+            margin: 0;
+            padding: 0;
+            background: transparent;
+            overflow-x: auto;
+            overflow-y: hidden;
+            font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+          }
+          #container {
+            display: flex;
+            justify-content: center;
+            padding: 8px 4px;
+          }
+          #container svg {
+            max-width: 100%;
+            height: auto;
+          }
+        </style>
+        <script src="\(request.scriptURL.lastPathComponent)"></script>
+        </head>
+        <body>
+        <div id="container"></div>
+        <script>
+          (async () => {
+            const requestId = \(request.id);
+            try {
+              const themeVariables = \(escapedThemeVariables);
+              // Mermaid's base theme checks darkMode truthiness; coerce the JSON string to boolean.
+              themeVariables.darkMode = themeVariables.darkMode === "true";
+              mermaid.initialize({
+                startOnLoad: false,
+                theme: "base",
+                themeVariables,
+                securityLevel: "strict",
+                fontFamily: "-apple-system, BlinkMacSystemFont, sans-serif"
+              });
+              const definition = \(escapedSource);
+              const { svg } = await mermaid.render("soda-mermaid-svg-" + requestId, definition);
+              const container = document.getElementById("container");
+              container.innerHTML = svg;
+              // Use setTimeout instead of requestAnimationFrame because offscreen WebViews may throttle rAF.
+              setTimeout(() => {
+                const rect = container.getBoundingClientRect();
+                window.webkit.messageHandlers.mermaid.postMessage({ id: requestId, height: Math.ceil(rect.height) });
+              }, 0);
+            } catch (err) {
+              window.webkit.messageHandlers.mermaid.postMessage({ id: requestId, error: String(err && err.message ? err.message : err) });
+            }
+          })();
+        </script>
+        </body>
+        </html>
+        """
+    }
+
+    private func cacheKey(
+        theme: SodaTheme,
+        scheme: SchemeKind,
+        width: CGFloat,
+        scale: CGFloat,
+        source: String
+    ) -> NSString {
+        "\(theme.rawValue):\(scheme.rawValue):\(Int(width)):\(Int(scale * 10)):\(StableHash.fnv1a64Hex(source))" as NSString
+    }
+
+    private func encodeJSONForScript<T: Encodable>(_ value: T, fallback: String) -> String {
+        (try? JSONEncoder().encode(value))
+            .flatMap { String(data: $0, encoding: .utf8) }
+            .map {
+                $0.replacingOccurrences(of: "</", with: "<\\/")
+                    .replacingOccurrences(of: "<!--", with: "<\\!--")
+            } ?? fallback
+    }
+
+    private func locateMermaidScript() -> URL? {
+        // Check Bundle.main paths first without touching Bundle.module (which fatalErrors if missing in a custom .app).
+        if let nested = Bundle.main.resourceURL?.appendingPathComponent("Soda_SodaUI.bundle/Contents/Resources/mermaid.min.js"),
+           FileManager.default.fileExists(atPath: nested.path) {
+            return nested
+        }
+        if let direct = Bundle.main.resourceURL?.appendingPathComponent("mermaid.min.js"),
+           FileManager.default.fileExists(atPath: direct.path) {
+            return direct
+        }
+        if let moduleURL = Bundle.module.resourceURL?.appendingPathComponent("mermaid.min.js"),
+           FileManager.default.fileExists(atPath: moduleURL.path) {
+            return moduleURL
+        }
+        return nil
     }
 }

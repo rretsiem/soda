@@ -31,14 +31,14 @@ final class FindState {
         clear()
     }
 
-    func update(blocks: [MarkdownBlock]) {
-        guard !query.isEmpty else {
-            matches = []
-            activeIndex = 0
-            return
-        }
-        matches = FindMatcher.matches(in: blocks, query: query)
-        activeIndex = matches.isEmpty ? 0 : min(activeIndex, matches.count - 1)
+    func applyMatches(_ nextMatches: [FindMatch]) {
+        matches = nextMatches
+        activeIndex = nextMatches.isEmpty ? 0 : min(activeIndex, nextMatches.count - 1)
+    }
+
+    func clearMatches() {
+        matches = []
+        activeIndex = 0
     }
 
     func next() {

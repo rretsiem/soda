@@ -6,6 +6,7 @@ struct StatusBar: View {
     let model: WindowModel
     let palette: ThemePalette
 
+    @State private var wordCount: Int = 0
     @State private var modifiedDate: Date?
 
     private struct FileSnapshot: Equatable {
@@ -16,11 +17,8 @@ struct StatusBar: View {
     var body: some View {
         let session = model.session
         if let file = session.currentFile {
-            let (_, bodyText) = Frontmatter.split(session.rawSource)
-            let words = WordCount.count(bodyText)
-
             HStack(spacing: 12) {
-                Text(words == 1 ? "1 word" : "\(words.formatted()) words")
+                Text(wordCount == 1 ? "1 word" : "\(wordCount.formatted()) words")
                     .monospacedDigit()
                 Spacer()
                 if let modifiedDate {
@@ -42,9 +40,18 @@ struct StatusBar: View {
                     .frame(height: 0.5)
             }
             .task(id: FileSnapshot(file: file, source: session.rawSource)) {
-                var refreshed = file
-                refreshed.removeCachedResourceValue(forKey: .contentModificationDateKey)
-                modifiedDate = try? refreshed.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+                let source = session.rawSource
+                let (count, modified) = await Task.detached(priority: .utility) {
+                    let (_, bodyText) = Frontmatter.split(source)
+                    let count = WordCount.count(bodyText)
+                    var refreshed = file
+                    refreshed.removeCachedResourceValue(forKey: .contentModificationDateKey)
+                    let modified = try? refreshed.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+                    return (count, modified)
+                }.value
+                guard !Task.isCancelled else { return }
+                wordCount = count
+                modifiedDate = modified
             }
         }
     }
