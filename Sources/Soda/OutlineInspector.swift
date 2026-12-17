@@ -28,7 +28,8 @@ struct OutlineInspector: View {
                             .foregroundStyle(heading.level == 1 ? .primary : .secondary)
                             .lineLimit(1)
                             .padding(.leading, CGFloat(max(0, heading.level - 1)) * 12)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .frame(minWidth: 24, maxWidth: .infinity, minHeight: 24, alignment: .leading)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }

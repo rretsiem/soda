@@ -17,6 +17,14 @@ struct MermaidBlockView: View {
     private var palette: ThemePalette { reader.palette }
     private var fontScale: Double { reader.fontScale }
 
+    private var accessibilityLabel: String {
+        let firstLine = source
+            .split(whereSeparator: \.isNewline)
+            .first?
+            .trimmingCharacters(in: .whitespaces) ?? ""
+        return firstLine.isEmpty ? "Diagram" : "Diagram: \(firstLine)"
+    }
+
     var body: some View {
         ZStack(alignment: .topTrailing) {
             VStack(alignment: .leading, spacing: 0) {
@@ -95,6 +103,8 @@ struct MermaidBlockView: View {
             .padding(8)
         }
         .onHover { isHovering = $0 }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(accessibilityLabel)
         .onChange(of: source) { _, _ in
             renderError = nil
         }

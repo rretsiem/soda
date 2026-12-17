@@ -25,7 +25,9 @@ struct HoverCopyButton: View {
                     .foregroundStyle(copied ? reader.palette.accent.color : reader.palette.secondaryText.color)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 3)
+                    .frame(minWidth: 24, minHeight: 24)
                     .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 5))
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help(helpText)

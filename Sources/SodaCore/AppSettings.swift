@@ -2,7 +2,7 @@ import Foundation
 
 public enum FontScale {
     public static let defaultValue: Double = 1.0
-    public static let range: ClosedRange<Double> = 0.7...1.8
+    public static let range: ClosedRange<Double> = 0.7...2.0
     public static let step: Double = 0.05
     public static let zoomStep: Double = 0.1
 }

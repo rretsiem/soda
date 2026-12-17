@@ -77,6 +77,20 @@ struct BlockView: View {
                     .frame(height: 1)
             }
         }
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityHeading(headingLevel(for: level))
+    }
+
+    private func headingLevel(for level: Int) -> AccessibilityHeadingLevel {
+        switch level {
+        case 1: .h1
+        case 2: .h2
+        case 3: .h3
+        case 4: .h4
+        case 5: .h5
+        case 6: .h6
+        default: .unspecified
+        }
     }
 
     @ViewBuilder

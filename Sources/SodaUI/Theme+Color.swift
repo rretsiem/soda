@@ -37,3 +37,9 @@ extension SodaFontStyle {
         }
     }
 }
+
+extension Animation {
+    public func unlessReduced(_ reduceMotion: Bool) -> Animation? {
+        reduceMotion ? nil : self
+    }
+}

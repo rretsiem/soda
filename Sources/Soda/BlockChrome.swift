@@ -45,7 +45,7 @@ struct BlockChrome: ViewModifier {
                                         ? reader.palette.secondaryText.color
                                         : reader.palette.accent.color
                                 )
-                                .frame(width: 24, height: 24)
+                                .frame(minWidth: 24, minHeight: 24)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -140,8 +140,8 @@ struct BlockChrome: ViewModifier {
     }
 
     private func setHighlighted(_ value: Bool, animated: Bool) {
-        if animated && !reduceMotion {
-            withAnimation(.easeOut(duration: 0.4)) {
+        if let animation = animated ? Animation.easeOut(duration: 0.4).unlessReduced(reduceMotion) : nil {
+            withAnimation(animation) {
                 isHighlighted = value
             }
         } else {

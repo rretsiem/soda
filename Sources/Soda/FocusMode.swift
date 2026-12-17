@@ -1,4 +1,5 @@
 import Observation
+import SodaUI
 import SwiftUI
 
 @MainActor
@@ -36,13 +37,13 @@ final class FocusModeState {
 
 extension WindowModel {
     func toggleFocusMode() {
-        withAnimation(.easeInOut(duration: 0.18)) {
+        withAnimation(Animation.easeInOut(duration: 0.18).unlessReduced(reduceMotion)) {
             focus.toggle(in: self)
         }
     }
 
     func exitFocusMode() {
-        withAnimation(.easeInOut(duration: 0.18)) {
+        withAnimation(Animation.easeInOut(duration: 0.18).unlessReduced(reduceMotion)) {
             focus.exit(in: self)
         }
     }

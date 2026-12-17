@@ -6,6 +6,7 @@ struct ReadingPane: View {
     let model: WindowModel
     let theme: SodaTheme
     let scheme: SchemeKind
+    let palette: ThemePalette
 
     @AppStorage(AppSettings.fontStyle) private var fontStyleRaw: String = AppSettings.defaultFontStyle.rawValue
     @AppStorage(AppSettings.bodyFont) private var bodyFont: String = AppSettings.defaultBodyFont
@@ -32,10 +33,6 @@ struct ReadingPane: View {
         ReadingWidth(rawValue: readingWidthRaw) ?? AppSettings.defaultReadingWidth
     }
 
-    private var palette: ThemePalette {
-        theme.palette(for: scheme)
-    }
-
     private var syntaxPalette: SyntaxPalette {
         SyntaxPalette.palette(for: theme, scheme: scheme)
     }
@@ -44,7 +41,7 @@ struct ReadingPane: View {
         let query = model.find.query
         let activeMatch = model.find.activeMatch
         let matchColor = syntaxPalette.findHighlight.color
-        let activeColor = syntaxPalette.warning.color.opacity(0.85)
+        let activeColor = syntaxPalette.activeFindHighlight.color
         let session = model.session
         let onToggle: (@MainActor @Sendable (Int) -> Void)? = checkboxWriteBack
             ? { @MainActor @Sendable line in session.toggleCheckbox(atLine: line) }
@@ -187,12 +184,8 @@ struct ReadingPane: View {
         }
         .onChange(of: model.session.lastChange) { _, change in
             highlightChange = change
-            if reduceMotion {
+            withAnimation(Animation.easeOut(duration: 0.2).unlessReduced(reduceMotion)) {
                 pillChange = change
-            } else {
-                withAnimation(.easeOut(duration: 0.2)) {
-                    pillChange = change
-                }
             }
             guard let change, model.autoFollow.isEffective(defaultEnabled: defaultAutoFollow) else { return }
             if let lastID = change.changedIDs.last {
@@ -271,7 +264,7 @@ struct ReadingPane: View {
         if reduceMotion {
             scrollWithoutAnimation(action)
         } else {
-            withAnimation(.easeInOut(duration: 0.2), action)
+            withAnimation(Animation.easeInOut(duration: 0.2).unlessReduced(reduceMotion), action)
         }
     }
 
@@ -283,12 +276,8 @@ struct ReadingPane: View {
 
     private func dismissPill(token: UUID) {
         guard pillChange?.token == token else { return }
-        if reduceMotion {
+        withAnimation(Animation.easeOut(duration: 0.2).unlessReduced(reduceMotion)) {
             pillChange = nil
-        } else {
-            withAnimation(.easeOut(duration: 0.2)) {
-                pillChange = nil
-            }
         }
     }
 

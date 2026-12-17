@@ -55,6 +55,8 @@ struct CodeBlockView: View {
             .padding(8)
         }
         .onHover { isHovering = $0 }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(language.map { "Code, \($0)" } ?? "Code block")
         .task(id: "\(language ?? ""):\(reader.theme.rawValue):\(reader.scheme.rawValue):\(code)") {
             guard !isDiff else { return }
             cachedHighlight = highlightedCode

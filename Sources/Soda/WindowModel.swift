@@ -1,6 +1,7 @@
 import AppKit
 import Observation
 import SodaCore
+import SodaUI
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -17,6 +18,7 @@ final class WindowModel {
     var showOutline = false
     var showAppearancePopover = false
     var isDropTargeted = false
+    var reduceMotion = false
     var scrollTarget: String?
 
     func open(_ url: URL) {
@@ -27,19 +29,19 @@ final class WindowModel {
     }
 
     func toggleSidebar() {
-        withAnimation(.easeInOut(duration: 0.18)) {
+        withAnimation(Animation.easeInOut(duration: 0.18).unlessReduced(reduceMotion)) {
             columnVisibility = (columnVisibility == .detailOnly) ? .all : .detailOnly
         }
     }
 
     func toggleOutline() {
-        withAnimation(.easeInOut(duration: 0.18)) {
+        withAnimation(Animation.easeInOut(duration: 0.18).unlessReduced(reduceMotion)) {
             showOutline.toggle()
         }
     }
 
     func toggleFind() {
-        withAnimation(.easeInOut(duration: 0.15)) {
+        withAnimation(Animation.easeInOut(duration: 0.15).unlessReduced(reduceMotion)) {
             find.toggle()
         }
     }

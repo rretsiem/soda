@@ -63,6 +63,23 @@ soda
 | `⌘1`–`⌘6` | Switch theme |
 | `⌘+` / `⌘-` / `⌘0` | Zoom in / out / actual size |
 
+## Release (Signing & Notarization)
+
+`./scripts/bundle.sh` stays unsigned for local builds and needs no environment variables. To build a signed, notarized `dist/Soda.dmg` and `dist/Soda.dmg.sha256`, provide:
+
+- `SODA_SIGN_IDENTITY`: name or SHA-1 of your Developer ID Application certificate.
+- `SODA_NOTARY_PROFILE`: keychain profile created with `xcrun notarytool store-credentials`.
+
+Place both in `.env.release` (ignored by `.gitignore` via `.env.*`) or export them in your shell, then run:
+
+```bash
+./scripts/release.sh
+```
+
+The script builds `dist/Soda.app`, signs extensions and the app inside-out with hardened runtime, verifies the signature, creates and signs `dist/Soda.dmg` with an `/Applications` symlink, submits it to `notarytool --wait`, staples the DMG, runs `spctl --assess` on both app and DMG, and writes `dist/Soda.dmg.sha256`. Only the DMG is stapled; the app inside is verified online on first launch.
+
+Keep `.env.release`, signing identities, and `codesign -dv` output out of committed files.
+
 ## Roadmap & Verification
 
 Planned work lives in [BACKLOG.md](BACKLOG.md).

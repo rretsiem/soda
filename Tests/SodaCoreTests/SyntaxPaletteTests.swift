@@ -62,8 +62,8 @@ struct SyntaxPaletteTests {
             "background": "#fcfcfa",
             "primaryColor": "#f2f2f0",
             "primaryTextColor": "#212429",
-            "primaryBorderColor": "#707580",
-            "lineColor": "#707580",
+            "primaryBorderColor": "#696e78",
+            "lineColor": "#696e78",
             "secondaryColor": "#e3e3e1",
             "tertiaryColor": "#fcfcfa",
             "fontFamily": "-apple-system, BlinkMacSystemFont, sans-serif"

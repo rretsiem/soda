@@ -36,7 +36,14 @@ struct ListItemView: View {
         let icon = Image(systemName: checkbox.isChecked ? "checkmark.square.fill" : "square")
             .font(reader.typography.checkboxFont(scale: fontScale))
             .foregroundStyle(checkbox.isChecked ? palette.accent.color : palette.secondaryText.color)
-        let label = checkbox.isChecked ? "Completed task" : "Incomplete task"
+            .frame(minWidth: 24, minHeight: 24)
+            .contentShape(Rectangle())
+        let itemText = item.blocks
+            .map(\.plainText)
+            .joined(separator: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let label = itemText.isEmpty ? "Task" : itemText
+        let value = checkbox.isChecked ? "Checked" : "Unchecked"
 
         if let onToggle = reader.onToggleCheckbox {
             Button {
@@ -47,9 +54,11 @@ struct ListItemView: View {
             .buttonStyle(.plain)
             .help(checkbox.isChecked ? "Mark incomplete" : "Mark complete")
             .accessibilityLabel(label)
+            .accessibilityValue(value)
         } else {
             icon
                 .accessibilityLabel(label)
+                .accessibilityValue(value)
         }
     }
 }

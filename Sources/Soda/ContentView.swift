@@ -10,6 +10,8 @@ struct ContentView: View {
     @AppStorage(AppSettings.restoreLastFile) private var restoreLastFile: Bool = AppSettings.defaultRestoreLastFile
 
     @Environment(\.colorScheme) private var systemColorScheme
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openWindow) private var openWindow
 
     @Binding var target: URL?
@@ -27,7 +29,8 @@ struct ContentView: View {
     }
 
     private var palette: ThemePalette {
-        theme.palette(for: scheme)
+        let base = theme.palette(for: scheme)
+        return colorSchemeContrast == .increased ? base.increasedContrast : base
     }
 
     var body: some View {
@@ -36,7 +39,7 @@ struct ContentView: View {
                 .navigationSplitViewColumnWidth(min: 180, ideal: 230, max: 340)
         } detail: {
             VStack(spacing: 0) {
-                ReadingPane(model: model, theme: theme, scheme: scheme)
+                ReadingPane(model: model, theme: theme, scheme: scheme, palette: palette)
                 if !model.focus.isOn {
                     StatusBar(model: model, palette: palette)
                 }
@@ -109,6 +112,9 @@ struct ContentView: View {
                 }
             }
             AppRouter.shared.register(openWindow: openWindow)
+        }
+        .onChange(of: reduceMotion, initial: true) { _, newValue in
+            model.reduceMotion = newValue
         }
         .onChange(of: target, initial: true) { _, newValue in
             guard let newValue else { return }

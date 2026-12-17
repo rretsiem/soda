@@ -22,6 +22,7 @@ struct MarkdownImageView: View {
                             .resizable()
                             .scaledToFit()
                             .clipShape(RoundedRectangle(cornerRadius: 6))
+                            .accessibilityLabel(alt.isEmpty ? source : alt)
                     case .failure:
                         imageFallback
                     default:
@@ -35,6 +36,7 @@ struct MarkdownImageView: View {
                     .resizable()
                     .scaledToFit()
                     .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .accessibilityLabel(alt.isEmpty ? source : alt)
             } else {
                 imageFallback
             }

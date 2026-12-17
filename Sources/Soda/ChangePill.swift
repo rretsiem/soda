@@ -57,7 +57,7 @@ struct ChangePill<Accessory: View>: View {
         Group {
             if reduceTransparency {
                 content
-                    .background(palette.background.color, in: .capsule)
+                    .background(palette.codeBackground.color, in: .capsule)
                     .overlay {
                         Capsule()
                             .strokeBorder(palette.border.color, lineWidth: 1)

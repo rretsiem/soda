@@ -62,6 +62,7 @@ struct FindBar: View {
     @Bindable var find: FindState
     let palette: ThemePalette
 
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var draftQuery = ""
     @FocusState private var isFocused: Bool
 
@@ -70,7 +71,7 @@ struct FindBar: View {
     }
 
     var body: some View {
-        HStack(spacing: 6) {
+        let bar = HStack(spacing: 6) {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(palette.secondaryText.color)
             TextField("Find in document…", text: $draftQuery)
@@ -109,6 +110,8 @@ struct FindBar: View {
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(palette.secondaryText.color)
+                        .frame(minWidth: 24, minHeight: 24)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Clear search")
@@ -118,7 +121,7 @@ struct FindBar: View {
             } label: {
                 Image(systemName: "chevron.up")
                     .font(.system(size: 11, weight: .medium))
-                    .frame(width: 24, height: 24)
+                    .frame(minWidth: 24, minHeight: 24)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -132,7 +135,7 @@ struct FindBar: View {
             } label: {
                 Image(systemName: "chevron.down")
                     .font(.system(size: 11, weight: .medium))
-                    .frame(width: 24, height: 24)
+                    .frame(minWidth: 24, minHeight: 24)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -141,18 +144,35 @@ struct FindBar: View {
             .help("Next match (⌘G)")
             .accessibilityLabel("Next match")
 
-            Button("Done") {
+            Button {
                 find.dismiss()
+            } label: {
+                Text("Done")
+                    .font(.system(size: 12, weight: .medium))
+                    .frame(minWidth: 24, minHeight: 24)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .font(.system(size: 12, weight: .medium))
             .foregroundStyle(palette.secondaryText.color)
             .padding(.leading, 2)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 6)
         .frame(maxWidth: 420)
-        .glassEffect(.regular, in: .capsule)
+
+        Group {
+            if reduceTransparency {
+                bar
+                    .background(palette.codeBackground.color, in: .capsule)
+                    .overlay {
+                        Capsule()
+                            .strokeBorder(palette.border.color, lineWidth: 1)
+                    }
+            } else {
+                bar
+                    .glassEffect(.regular, in: .capsule)
+            }
+        }
         .padding(.top, 10)
         .padding(.bottom, 4)
         .onAppear {
