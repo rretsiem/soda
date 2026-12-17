@@ -101,7 +101,6 @@ struct ContentView: View {
             }
         }
         .toolbarVisibility(model.focus.isOn ? .hidden : .automatic, for: .windowToolbar)
-        .preferredColorScheme(appearance.colorScheme)
         .onAppear {
             if target == nil {
                 let isInitial = !AppRouter.shared.hasHandledInitialWindow
