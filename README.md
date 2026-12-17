@@ -4,6 +4,11 @@ A native macOS Markdown sidecar for watching and reviewing agent-written `.md` f
 
 Built with SwiftUI, AppKit, and `swift-markdown`. Inspired by ColaMD, without Electron—Soda renders documents natively and loads an on-demand system WebKit view only when a page contains a Mermaid diagram.
 
+<p align="center">
+  <img src="docs/images/soda-light.png" alt="Soda in Light Mode" width="49%">
+  <img src="docs/images/soda-dark.png" alt="Soda in Dark Mode" width="49%">
+</p>
+
 ## Requirements
 
 - macOS 26 (Tahoe) or later

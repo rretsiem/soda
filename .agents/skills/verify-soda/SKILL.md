@@ -15,7 +15,7 @@ Verify the real macOS `dist/Soda.app` bundle and `SodaCore` contracts using a ru
 
 - macOS 26+ with Swift toolchain installed (`swift --version`).
 - Repo root exported as `REPO="$(git rev-parse --show-toplevel)"` (run from inside your clone).
-- **For GUI window checks and screenshots:** an **unlocked desktop GUI session** (not a locked/loginwindow or headless session), plus macOS **Accessibility** permission (for `osascript` System Events window title/menu checks) and **Screen Recording** permission (for `screencapture`). Record any missing session/permission as an unverified condition rather than skipping the step silently.
+- **For GUI window checks and screenshots:** an **unlocked desktop GUI session** (not a locked/loginwindow or headless session) and macOS **Screen Recording** permission (for `screencapture`). Record any missing session/permission as an unverified condition rather than skipping the step silently.
 
 ## Setup (run-owned paths)
 
@@ -70,16 +70,15 @@ EOF
 
 ## Launch
 
-Start a **dedicated** instance directly from the `.app` executable so `Bundle.main` resolves bundled resources (`mermaid.min.js`) and `SODA_PID` uniquely identifies this run's process:
+Start `Soda.app` via `open -a` (registers properly with LaunchServices and macOS 26/27 WindowServer so the window renders and appears in `CGWindowListCopyWindowInfo`) and capture the newest `Soda` PID:
 
 ```bash
-"$REPO/dist/Soda.app/Contents/MacOS/Soda" "$RUN_DIR/sample.md" \
-  >"$EVIDENCE_DIR/stdout.log" 2>"$EVIDENCE_DIR/stderr.log" &
-SODA_PID=$!
-sleep 1.5
+open -a "$REPO/dist/Soda.app" "$RUN_DIR/sample.md"
+sleep 2.5
+SODA_PID="$(pgrep -x Soda -n || true)"
 ```
 
-Readiness signal: `SODA_PID` is alive (`kill -0 "$SODA_PID"`), `stderr.log` contains no fatal error, and (when Accessibility is permitted) System Events reports a window for PID `SODA_PID` whose title matches `sample.md`.
+Readiness signal: `SODA_PID` is alive (`kill -0 "$SODA_PID"`) and `CGWindowListCopyWindowInfo` reports a layer-0 window for `SODA_PID` whose title contains `sample.md`.
 
 ## Doctor (read-only)
 
@@ -103,9 +102,9 @@ If `SODA_PID` is dead or wedged, run **Cleanup** for that PID and repeat **Launc
    cd "$REPO" && swift test >"$EVIDENCE_DIR/swift-test.log" 2>&1; echo "EXIT=$?" >>"$EVIDENCE_DIR/swift-test.log"
    ```
 2. Pick one or more mapped journeys in [features/README.md](features/README.md) and execute every step.
-3. Optional screenshot capture (requires Screen Recording + Accessibility permissions to look up the window ID):
+3. Window screenshot capture (uses `CGWindowListCopyWindowInfo` — no Accessibility permission required; requires Screen Recording permission):
    ```bash
-   WIN_ID="$(osascript -e "tell application \"System Events\" to tell (first process whose unix id is $SODA_PID) to get value of attribute \"AXWindowNumber\" of window 1" 2>"$EVIDENCE_DIR/winid.err" || true)"
+   WIN_ID="$(swift -e "import CoreGraphics; import Foundation; let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []; if let w = list.first(where: { (\$0[kCGWindowOwnerPID as String] as? Int) == $SODA_PID && (\$0[kCGWindowLayer as String] as? Int) == 0 && (\$0[kCGWindowName as String] as? String ?? \"\").contains(\"sample\") }) { print(w[kCGWindowNumber as String] ?? \"\") }")"
    if [ -n "$WIN_ID" ]; then
      screencapture -l "$WIN_ID" -o "$EVIDENCE_DIR/soda-window.png" 2>"$EVIDENCE_DIR/screencapture.err" || true
    fi

@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Soda — Native macOS Markdown sidecar for agentic work</title>
+  <meta name="description" content="A native macOS Markdown sidecar built with SwiftUI and AppKit — zero Electron. Watch files live, annotate inline, and review without clutter.">
+  <meta name="color-scheme" content="light dark">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="wordmark" href="#top" id="top">Soda</a>
+      <nav aria-label="Primary">
+        <ul class="nav-list">
+          <li><a href="#features">Features</a></li>
+          <li><a href="#faq">FAQ</a></li>
+          <!-- replace OWNER with GitHub username -->
+          <li><a href="https://github.com/OWNER/soda">GitHub</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="container hero-inner">
+        <h1 id="hero-title">A native macOS Markdown sidecar for agentic work.</h1>
+        <p class="hero-sub">Built with SwiftUI and AppKit — zero Electron. Watch files live, annotate inline, and review without clutter.</p>
+        <div class="hero-actions">
+          <!-- replace OWNER with GitHub username -->
+          <a class="btn btn-primary" href="https://github.com/OWNER/soda/releases/latest/download/Soda.dmg">Download for macOS</a>
+          <!-- replace OWNER with GitHub username -->
+          <a class="btn btn-secondary" href="https://github.com/OWNER/soda">View on GitHub</a>
+        </div>
+        <p class="hero-meta">macOS 26+ · MIT License · v1.0.0</p>
+      </div>
+    </section>
+
+    <section class="preview" aria-label="Application preview">
+      <div class="container">
+        <figure class="preview-frame">
+          <div class="preview-stage">
+            <!-- copy docs/images/soda-light.png and soda-dark.png into site/images/ before deploy -->
+            <picture>
+              <source srcset="./images/soda-dark.png" media="(prefers-color-scheme: dark)">
+              <img
+                src="./images/soda-light.png"
+                alt="Soda rendering a Markdown document on macOS with sidebar and outline"
+                width="1440"
+                height="900"
+                decoding="async"
+                onerror="this.closest('.preview-frame').classList.add('is-placeholder')"
+              >
+            </picture>
+            <div class="preview-placeholder" aria-hidden="true">
+              <p class="placeholder-title">Soda for macOS</p>
+              <p class="placeholder-note">Light and dark screenshots appear here once added to <code>site/images/</code>.</p>
+            </div>
+          </div>
+          <figcaption class="preview-caption">Adapts automatically to macOS Light and Dark appearance, plus six built-in reading themes.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="section" id="features" aria-labelledby="features-title">
+      <div class="container">
+        <h2 id="features-title" class="section-title">Designed for reading what agents write</h2>
+        <ul class="features-grid">
+          <li class="feature-card">
+            <h3>Live change tracking</h3>
+            <p>Reloads cleanly on disk updates, including atomic saves from Claude Code, Codex, and vim.</p>
+          </li>
+          <li class="feature-card">
+            <h3>Inline <code>&lt;!-- soda: ... --&gt;</code> comments</h3>
+            <p>Leave review notes directly in the Markdown file as plain HTML comments any tool or agent can read.</p>
+          </li>
+          <li class="feature-card">
+            <h3>Native macOS 26+ speed</h3>
+            <p>Written in SwiftUI and AppKit — roughly 16 MB including the Quick Look extension, with instant launch.</p>
+          </li>
+          <li class="feature-card">
+            <h3>Offline Mermaid &amp; highlighting</h3>
+            <p>Renders Mermaid diagrams offline via an on-demand system WebKit view, plus syntax and diff tinting.</p>
+          </li>
+          <li class="feature-card">
+            <h3>6 adaptive themes</h3>
+            <p>Default, Paper, Sepia, Nord, Solarized, and Gruvbox — each WCAG and APCA-tested for Light and Dark mode.</p>
+          </li>
+          <li class="feature-card">
+            <h3>Spotlight &amp; Quick Look</h3>
+            <p>Preview Markdown files straight from Finder with the bundled Quick Look extension and Spotlight indexing.</p>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="section" id="faq" aria-labelledby="faq-title">
+      <div class="container faq-container">
+        <h2 id="faq-title" class="section-title">FAQ</h2>
+        <div class="faq-list">
+          <details>
+            <summary>Why not Electron?</summary>
+            <p>A viewer you leave open beside a terminal should not ship its own Chromium browser. Soda renders natively with SwiftUI, AppKit, and <code>swift-markdown</code>, staying light on memory and matching macOS conventions.</p>
+          </details>
+          <details>
+            <summary>Does it send data anywhere?</summary>
+            <p>No. Soda is completely offline, with no telemetry, analytics, accounts, or network requests. Even Mermaid diagram rendering runs locally using an on-demand system WebKit view.</p>
+          </details>
+          <details>
+            <summary>How do inline comments work with Claude Code / Codex?</summary>
+            <p>Comments are saved straight into the document as standalone <code>&lt;!-- soda: ... --&gt;</code> HTML comments. They stay invisible in standard Markdown renderers while remaining plain text that coding agents can inspect and address.</p>
+          </details>
+          <details>
+            <summary>What macOS version is required?</summary>
+            <p>macOS 26 (Tahoe) or later. The release DMG is a signed, notarized native bundle with no external runtime dependencies.</p>
+          </details>
+          <details>
+            <summary>Is it free &amp; open source?</summary>
+            <!-- replace OWNER with GitHub username -->
+            <p>Yes. Soda is released under the MIT License, and the full source code is available on <a href="https://github.com/OWNER/soda">GitHub</a>.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>MIT License · Inspired by ColaMD</p>
+      <p><a href="https://soda.stratinator.com">soda.stratinator.com</a></p>
+    </div>
+  </footer>
+</body>
+</html>
