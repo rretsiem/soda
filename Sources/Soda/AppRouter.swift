@@ -8,19 +8,27 @@ final class AppRouter {
 
     private var pending: [URL] = []
     private var openWindow: OpenWindowAction?
+    private var claimBlankInitialWindow: ((URL) -> Bool)?
     private(set) var hasHandledInitialWindow = false
 
     private init() {}
 
     func open(_ urls: [URL]) {
         var seen = Set<URL>()
-        let unique = urls
+        var unique = urls
             .map(OpenTarget.canonical)
             .filter { seen.insert($0).inserted }
 
         guard !unique.isEmpty else { return }
 
         if let openWindow, hasHandledInitialWindow {
+            // Cold-launch `open -a` can deliver URLs after the blank initial window already appeared.
+            if let claim = claimBlankInitialWindow {
+                claimBlankInitialWindow = nil
+                if let first = unique.first, claim(first) {
+                    unique.removeFirst()
+                }
+            }
             for url in unique {
                 openWindow(value: url)
             }
@@ -33,8 +41,11 @@ final class AppRouter {
         flushIfReady()
     }
 
-    func register(openWindow: OpenWindowAction) {
+    func register(openWindow: OpenWindowAction, claimBlankWindow: ((URL) -> Bool)? = nil) {
         self.openWindow = openWindow
+        if let claimBlankWindow, !hasHandledInitialWindow || self.claimBlankInitialWindow == nil {
+            self.claimBlankInitialWindow = claimBlankWindow
+        }
         hasHandledInitialWindow = true
         flushIfReady()
     }

@@ -117,6 +117,7 @@ struct ReadingPane: View {
                     .padding(.vertical, 36)
                     .frame(maxWidth: .infinity)
                 }
+                .contentMargins(.top, 16, for: .scrollContent)
                 .scrollPosition($scrollPosition, anchor: .top)
                 .onScrollGeometryChange(for: Bool.self) { geometry in
                     geometry.contentSize.height - geometry.contentOffset.y - geometry.containerSize.height <= 40

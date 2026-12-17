@@ -102,15 +102,21 @@ struct ContentView: View {
         }
         .toolbarVisibility(model.focus.isOn ? .hidden : .automatic, for: .windowToolbar)
         .onAppear {
+            var isInitial = false
             if target == nil {
-                let isInitial = !AppRouter.shared.hasHandledInitialWindow
+                isInitial = !AppRouter.shared.hasHandledInitialWindow
                 if let initial = AppRouter.shared.consumePendingForInitialWindow() {
                     target = initial
                 } else if isInitial, restoreLastFile, let last = model.session.recentFiles.first {
                     target = OpenTarget.canonical(last)
                 }
             }
-            AppRouter.shared.register(openWindow: openWindow)
+            let claim: ((URL) -> Bool)? = (isInitial && target == nil) ? { [weak model] url in
+                guard let model, model.session.currentFile == nil, model.session.rootFolder == nil else { return false }
+                target = url
+                return true
+            } : nil
+            AppRouter.shared.register(openWindow: openWindow, claimBlankWindow: claim)
         }
         .onChange(of: reduceMotion, initial: true) { _, newValue in
             model.reduceMotion = newValue

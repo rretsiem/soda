@@ -1,20 +1,17 @@
 # Soda Backlog
 
-Ideas saved for future iterations, focused on Soda as a native macOS sidecar for reviewing agent-written Markdown.
+Ideas saved for post-v1.0 iterations.
 
-## Agentic Review & Live Workflow
-- [ ] **Inline annotations & comments** — Click any block to attach a review comment (stored either as inline `<!-- @comment: ... -->` or in a sidecar file), with a one-click **"Copy feedback for agent"** button.
-- [ ] **Live change indicator & auto-follow** — Subtle pulse or highlight on blocks modified during a live reload, plus an optional auto-scroll-to-bottom mode while an agent streams into a document.
-- [ ] **Raw / diff toggle** — Quick `⌘E` peek at raw Markdown or diff against the previous reload snapshot.
+## Agentic Review & Workflow
+- [ ] **Raw / diff peek toggle (`⌘E`)** — Quick peek at raw Markdown or diff against the previous reload snapshot.
+- [ ] **Subtle Metal shaders** — Optional procedural Paper/Sepia grain texture and 120 Hz live-change shimmer sweep (respecting Reduce Motion and Reduce Transparency, 0 idle GPU drain).
 
 ## Markdown Features
-- [ ] **YAML frontmatter card** — Parse leading `---` metadata blocks into a clean, collapsible header strip instead of plain text.
-- [ ] **GitHub / Obsidian callouts** — Native tinted boxes with SF Symbols for `> [!NOTE]`, `> [!TIP]`, `> [!IMPORTANT]`, `> [!WARNING]`, and `> [!CAUTION]`.
-- [ ] **Collapsible `<details>` / `<summary>`** — Native `DisclosureGroup` rendering for agent logs and verbose sections.
-- [ ] **Footnotes (`[^1]`)** — Clickable footnote references and jumps.
-- [ ] **LaTeX math (`$...$`, `$$...$$`)** — On-demand offline KaTeX rendering (reusing the same lightweight WebKit pattern as Mermaid).
+- [ ] **Collapsible `<details>` / `<summary>`** — Native `DisclosureGroup` rendering for verbose agent logs and sections.
+- [ ] **Footnotes (`[^1]`)** — Clickable footnote references and jumps (completing OKF v0.3's optional GFM footnote spec).
+- [ ] **LaTeX math (`$...$`, `$$...$$`)** — On-demand offline KaTeX rendering reusing the shared offscreen WebKit pool.
 
-## Export & Packaging
+## Export & Distribution
 - [ ] **Export** — PDF / HTML / rich-text copy.
-- [ ] **Custom app icon** — Native macOS 27 layered icon.
-- [ ] **Code signing & `/usr/local/bin/soda` CLI** — Signed bundle and quick CLI launcher.
+- [ ] **Homebrew cask** — `brew install --cask soda` after the first notarized GitHub Release.
+- [ ] **Sparkle auto-updater** — In-app update checks via `appcast.xml` hosted on `soda.stratinator.com`.
