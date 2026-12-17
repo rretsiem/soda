@@ -14,4 +14,3 @@ Ideas saved for post-v1.0 iterations.
 ## Export & Distribution
 - [ ] **Export** — PDF / HTML / rich-text copy.
 - [ ] **Homebrew cask** — `brew install --cask soda` after the first notarized GitHub Release.
-- [ ] **Sparkle auto-updater** — In-app update checks via `appcast.xml` hosted on `soda.stratinator.com`.

@@ -34,6 +34,19 @@ for appex in "$APP_DIR"/Contents/PlugIns/*.appex; do
     --sign "$SODA_SIGN_IDENTITY" "$appex"
 done
 
+SPARKLE_FW="$APP_DIR/Contents/Frameworks/Sparkle.framework"
+if [ -d "$SPARKLE_FW" ]; then
+  for xpc in "$SPARKLE_FW"/Versions/B/XPCServices/*.xpc; do
+    [ -d "$xpc" ] || continue
+    codesign --force --options runtime --timestamp --sign "$SODA_SIGN_IDENTITY" "$xpc"
+  done
+  [ -d "$SPARKLE_FW/Versions/B/Updater.app" ] && \
+    codesign --force --options runtime --timestamp --sign "$SODA_SIGN_IDENTITY" "$SPARKLE_FW/Versions/B/Updater.app"
+  [ -f "$SPARKLE_FW/Versions/B/Autoupdate" ] && \
+    codesign --force --options runtime --timestamp --sign "$SODA_SIGN_IDENTITY" "$SPARKLE_FW/Versions/B/Autoupdate"
+  codesign --force --options runtime --timestamp --sign "$SODA_SIGN_IDENTITY" "$SPARKLE_FW"
+fi
+
 codesign --force --options runtime --timestamp \
   --sign "$SODA_SIGN_IDENTITY" "$APP_DIR"
 
@@ -57,3 +70,8 @@ spctl --assess --type open --context context:primary-signature --verbose "$DMG_P
 shasum -a 256 "$DMG_PATH" > "$DMG_PATH.sha256"
 
 echo "Release ready: $DMG_PATH and $DMG_PATH.sha256"
+if [ -z "${SODA_SPARKLE_PUBLIC_KEY:-}" ]; then
+  echo "Note: SODA_SPARKLE_PUBLIC_KEY was empty; auto-updates are disabled in this build." >&2
+else
+  echo "Next: generate site/appcast.xml with Sparkle's generate_appcast (using your Keychain EdDSA key)."
+fi

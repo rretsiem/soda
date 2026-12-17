@@ -23,6 +23,7 @@ final class SodaAppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSWindow.allowsAutomaticWindowTabbing = true
         NSApp.setActivationPolicy(.regular)
+        _ = UpdaterController.shared
         applyAppearance()
         defaultsObserver = NotificationCenter.default.addObserver(
             forName: UserDefaults.didChangeNotification,

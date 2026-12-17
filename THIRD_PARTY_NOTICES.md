@@ -17,6 +17,12 @@ Soda includes or depends on the following third-party software:
 ## mermaid
 
 - **Version:** `11.17.2`
-- **Bundled file:** `Sources/Soda/Resources/mermaid.min.js`
+- **Bundled file:** `Sources/SodaUI/Resources/mermaid.min.js`
 - **Source:** https://github.com/mermaid-js/mermaid
+- **License:** MIT License (see upstream `LICENSE`)
+
+## Sparkle
+
+- **Version:** `2.11.0` (revision `bef2743ccad93e1c04e70c44cd80252d90d2637f`)
+- **Source:** https://github.com/sparkle-project/Sparkle
 - **License:** MIT License (see upstream `LICENSE`)

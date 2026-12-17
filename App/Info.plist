@@ -28,6 +28,16 @@
 	<true/>
 	<key>NSHumanReadableCopyright</key>
 	<string>Copyright © 2026 René. MIT License.</string>
+	<key>SUFeedURL</key>
+	<string>https://soda.stratinator.com/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>$(SODA_SPARKLE_PUBLIC_KEY)</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUScheduledCheckInterval</key>
+	<integer>86400</integer>
+	<key>SUAllowsAutomaticUpdates</key>
+	<false/>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>

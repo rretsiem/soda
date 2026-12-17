@@ -6,6 +6,15 @@ struct SodaCommands: Commands {
     @AppStorage(AppSettings.autoFollow) private var defaultAutoFollow: Bool = AppSettings.defaultAutoFollow
 
     var body: some Commands {
+        CommandGroup(after: .appInfo) {
+            let updater = UpdaterController.shared
+            let title = updater.availableUpdateVersion.map { "Check for Updates (\($0))…" } ?? "Check for Updates…"
+            Button(title) {
+                updater.checkForUpdates()
+            }
+            .disabled(!updater.canCheckForUpdates)
+        }
+
         CommandGroup(after: .newItem) {
             Button("Open File or Folder…") {
                 model?.presentOpenPanel()

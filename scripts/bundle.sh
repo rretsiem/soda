@@ -20,7 +20,8 @@ cp Package.resolved Soda.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Pack
 
 xcodebuild -project Soda.xcodeproj -scheme Soda -configuration Release \
   -derivedDataPath .build/xcode -disableAutomaticPackageResolution \
-  MARKETING_VERSION="$APP_VERSION" build
+  MARKETING_VERSION="$APP_VERSION" \
+  SODA_SPARKLE_PUBLIC_KEY="${SODA_SPARKLE_PUBLIC_KEY:-}" build
 
 APP_DIR="$ROOT_DIR/dist/Soda.app"
 rm -rf "$APP_DIR"

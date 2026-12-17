@@ -74,6 +74,7 @@ soda
 
 - `SODA_SIGN_IDENTITY`: name or SHA-1 of your Developer ID Application certificate.
 - `SODA_NOTARY_PROFILE`: keychain profile created with `xcrun notarytool store-credentials`.
+- `SODA_SPARKLE_PUBLIC_KEY` *(optional for local builds; required for auto-updates)*: public EdDSA key printed by Sparkle's `generate_keys` (the private key stays in your Keychain). When omitted, Sparkle stays disabled with no alerts.
 
 Place both in `.env.release` (ignored by `.gitignore` via `.env.*`) or export them in your shell, then run:
 

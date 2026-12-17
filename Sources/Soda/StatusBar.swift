@@ -21,6 +21,22 @@ struct StatusBar: View {
                 Text(wordCount == 1 ? "1 word" : "\(wordCount.formatted()) words")
                     .monospacedDigit()
                 Spacer()
+                if let updateVersion = UpdaterController.shared.availableUpdateVersion {
+                    Button {
+                        UpdaterController.shared.checkForUpdates()
+                    } label: {
+                        HStack(spacing: 4) {
+                            Circle()
+                                .fill(palette.accent.color)
+                                .frame(width: 6, height: 6)
+                            Text("Update \(updateVersion)")
+                        }
+                        .foregroundStyle(palette.accent.color)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Install Soda \(updateVersion)")
+                    .accessibilityLabel("Update available, version \(updateVersion)")
+                }
                 if let modifiedDate {
                     TimelineView(.periodic(from: .now, by: 30)) { _ in
                         Text("Modified \(modifiedDate.formatted(.relative(presentation: .named)))")
