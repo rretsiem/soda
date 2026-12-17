@@ -1,6 +1,6 @@
 name: Soda
 options:
-  deploymentTarget: { macOS: "26.0" }
+  deploymentTarget: { macOS: "26.0", iOS: "26.0" }
   createIntermediateGroups: true
 packages:
   SodaPackage: { path: . }
@@ -49,6 +49,30 @@ targets:
     dependencies:
       - { package: SodaPackage, product: SodaCore }
       - { package: SodaPackage, product: SodaUI }
+  SodaMobile:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources/SodaMobile
+      - { path: App/AppIcon.icon, type: file, buildPhase: resources }
+      - { path: App/PrivacyInfo.xcprivacy, type: file, buildPhase: resources }
+    settings:
+      base:
+        PRODUCT_NAME: Soda
+        PRODUCT_BUNDLE_IDENTIFIER: com.stratinator.soda
+        INFOPLIST_FILE: App/SodaMobile-Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ENABLE_HARDENED_RUNTIME: NO
+        CODE_SIGN_STYLE: Automatic
+        "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]": ""
+        "CODE_SIGNING_REQUIRED[sdk=iphonesimulator*]": NO
+        SUPPORTS_MACCATALYST: NO
+    dependencies:
+      - { package: SodaPackage, product: SodaCore }
+      - { package: SodaPackage, product: SodaUI }
 schemes:
   Soda:
     build: { targets: { Soda: all } }
+  SodaMobile:
+    build: { targets: { SodaMobile: all } }
