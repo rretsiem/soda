@@ -1,13 +1,13 @@
 {
   "fill" : {
-    "automatic-gradient" : "srgb:0.12,0.52,0.92,1.00000"
+    "automatic-gradient" : "srgb:0.65,0.84,0.98,1.00000"
   },
   "groups" : [
     {
       "layers" : [
         {
-          "image-name" : "glyph.svg",
-          "name" : "glyph"
+          "image-name" : "icon.png",
+          "name" : "icon"
         }
       ]
     }
