@@ -56,9 +56,20 @@ codesign --verify --deep --strict "$APP_DIR"
 
 STAGE_DIR="$(mktemp -d)"
 trap 'rm -rf "$STAGE_DIR"' EXIT
-cp -a "$APP_DIR" "$STAGE_DIR/"
-ln -s /Applications "$STAGE_DIR/Applications"
-hdiutil create -volname Soda -srcfolder "$STAGE_DIR" -ov -format UDZO "$DMG_PATH"
+if ! command -v uvx >/dev/null 2>&1; then
+  echo "Error: uvx is required to build the styled DMG (install uv)." >&2
+  exit 1
+fi
+swift "$ROOT_DIR/scripts/render-dmg-bg.swift" "$STAGE_DIR"
+tiffutil -cathidpicheck "$STAGE_DIR/dmg-bg-1x.png" "$STAGE_DIR/dmg-bg-2x.png" \
+  -out "$STAGE_DIR/dmg-background.tiff"
+rm -f "$DMG_PATH"
+uvx --from 'dmgbuild[badge_icons]' dmgbuild \
+  -s "$ROOT_DIR/scripts/dmg-settings.py" \
+  -D "app=$ROOT_DIR/$APP_DIR" \
+  -D "icon=$ROOT_DIR/$APP_DIR/Contents/Resources/AppIcon.icns" \
+  -D "background=$STAGE_DIR/dmg-background.tiff" \
+  "Soda" "$DMG_PATH"
 
 codesign --force --timestamp --sign "$SODA_SIGN_IDENTITY" "$DMG_PATH"
 
