@@ -148,6 +148,10 @@ doubling on each attempt up to three tries.
             <p>Only when you click a task checkbox or save, edit, or resolve an inline comment. You can turn off checkbox write-back in Settings if you want strictly read-only viewing. All writes are atomic and preserve existing line endings.</p>
           </details>
           <details class="faq-item">
+            <summary>Why does Quick Look show another app instead of Soda?</summary>
+            <p>macOS does not always turn on a new Quick Look extension automatically, and it runs only one previewer per file type. First copy Soda to <code>/Applications</code> and open it once. Then open System Settings → General → Login Items &amp; Extensions, click the info button next to Quick Look, enable Soda, and turn off any other Markdown extension such as Obsidian. To change the default app shown in Quick Look's Open With button, select a <code>.md</code> file in Finder, press Command-I, pick Soda under Open with, and click Change All.</p>
+          </details>
+          <details class="faq-item">
             <summary>How do updates work?</summary>
             <p>Soda checks for signed updates quietly in the background using Sparkle. It never pops an update window over your work—when a newer version is available, a subtle link appears in the bottom status bar and under the Soda menu. You can install whenever it suits you.</p>
           </details>
