@@ -38,7 +38,7 @@ final class DocumentSession {
     /// Returns `true` if a folder was opened (so the UI can reveal the sidebar).
     @discardableResult
     func open(_ url: URL) -> Bool {
-        let standardized = url.standardizedFileURL
+        let standardized = OpenTarget.canonical(url)
         var isDir: ObjCBool = false
         guard FileManager.default.fileExists(atPath: standardized.path, isDirectory: &isDir) else {
             loadError = "File not found: \(standardized.path)"
@@ -65,7 +65,7 @@ final class DocumentSession {
     }
 
     func selectSidebarFile(_ url: URL) {
-        openFile(url.standardizedFileURL, keepRootFolder: true)
+        openFile(OpenTarget.canonical(url), keepRootFolder: true)
     }
 
     func toggleCheckbox(atLine line: Int) {
@@ -151,8 +151,10 @@ final class DocumentSession {
     }
 
     private func recordRecent(_ url: URL) {
-        var updated = recentFiles.filter { $0 != url }
-        updated.insert(url, at: 0)
+        loadRecents()
+        let canonical = OpenTarget.canonical(url)
+        var updated = recentFiles.filter { OpenTarget.canonical($0) != canonical }
+        updated.insert(canonical, at: 0)
         if updated.count > 8 {
             updated = Array(updated.prefix(8))
         }

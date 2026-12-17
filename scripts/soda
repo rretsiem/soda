@@ -1,0 +1,27 @@
+#!/bin/sh
+set -eu
+
+script_path=$(realpath "$0")
+repo_dir=$(dirname "$(dirname "$script_path")")
+
+tried=""
+for candidate in \
+    "${SODA_APP:-}" \
+    "/Applications/Soda.app" \
+    "$HOME/Applications/Soda.app" \
+    "$repo_dir/dist/Soda.app"
+do
+    [ -n "$candidate" ] || continue
+    if [ -d "$candidate" ]; then
+        if [ "$#" -eq 0 ]; then
+            exec open -a "$candidate"
+        else
+            exec open -a "$candidate" -- "$@"
+        fi
+    fi
+    tried="${tried}  ${candidate}
+"
+done
+
+printf 'soda: Soda.app not found. Tried:\n%s' "$tried" >&2
+exit 1

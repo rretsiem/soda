@@ -49,7 +49,9 @@ struct MermaidBlockView: View {
                 } else {
                     MermaidWebView(
                         source: source,
-                        isDark: reader.scheme == .dark,
+                        theme: reader.theme,
+                        scheme: reader.scheme,
+                        palette: palette,
                         renderedHeight: $renderedHeight,
                         renderError: $renderError
                     )
@@ -99,12 +101,17 @@ struct MermaidBlockView: View {
         .onChange(of: reader.scheme) { _, _ in
             renderError = nil
         }
+        .onChange(of: reader.theme) { _, _ in
+            renderError = nil
+        }
     }
 }
 
 private struct MermaidWebView: NSViewRepresentable {
     let source: String
-    let isDark: Bool
+    let theme: SodaTheme
+    let scheme: SchemeKind
+    let palette: ThemePalette
     @Binding var renderedHeight: CGFloat
     @Binding var renderError: String?
 
@@ -123,12 +130,12 @@ private struct MermaidWebView: NSViewRepresentable {
         webView.setValue(false, forKey: "drawsBackground")
         webView.navigationDelegate = context.coordinator
 
-        context.coordinator.loadDiagram(in: webView, source: source, isDark: isDark)
+        context.coordinator.loadDiagram(in: webView, source: source, theme: theme, scheme: scheme, palette: palette)
         return webView
     }
 
     func updateNSView(_ webView: WKWebView, context: Context) {
-        context.coordinator.loadDiagramIfChanged(in: webView, source: source, isDark: isDark)
+        context.coordinator.loadDiagramIfChanged(in: webView, source: source, theme: theme, scheme: scheme, palette: palette)
     }
 
     static func dismantleNSView(_ webView: WKWebView, coordinator: Coordinator) {
@@ -146,26 +153,24 @@ private struct MermaidWebView: NSViewRepresentable {
             _renderError = renderError
         }
 
-        func loadDiagramIfChanged(in webView: WKWebView, source: String, isDark: Bool) {
-            let key = "\(isDark):\(source)"
+        func loadDiagramIfChanged(in webView: WKWebView, source: String, theme: SodaTheme, scheme: SchemeKind, palette: ThemePalette) {
+            let key = reloadKey(theme: theme, scheme: scheme, source: source)
             guard key != lastKey else { return }
-            loadDiagram(in: webView, source: source, isDark: isDark)
+            loadDiagram(in: webView, source: source, theme: theme, scheme: scheme, palette: palette)
         }
 
-        func loadDiagram(in webView: WKWebView, source: String, isDark: Bool) {
-            lastKey = "\(isDark):\(source)"
+        func loadDiagram(in webView: WKWebView, source: String, theme: SodaTheme, scheme: SchemeKind, palette: ThemePalette) {
+            lastKey = reloadKey(theme: theme, scheme: scheme, source: source)
             guard let scriptURL = locateMermaidScript() else {
                 renderError = "Bundled mermaid.min.js not found in app resources."
                 return
             }
 
-            let theme = isDark ? "dark" : "default"
-            let escapedSource = (try? JSONEncoder().encode(source))
-                .flatMap { String(data: $0, encoding: .utf8) }
-                .map {
-                    $0.replacingOccurrences(of: "</", with: "<\\/")
-                        .replacingOccurrences(of: "<!--", with: "<\\!--")
-                } ?? "\"\""
+            let escapedSource = encodeJSONForScript(source, fallback: "\"\"")
+            let escapedThemeVariables = encodeJSONForScript(
+                MermaidTheme.variables(palette: palette, scheme: scheme),
+                fallback: "{}"
+            )
 
             let html = """
             <!doctype html>
@@ -199,9 +204,13 @@ private struct MermaidWebView: NSViewRepresentable {
             <script>
               (async () => {
                 try {
+                  const themeVariables = \(escapedThemeVariables);
+                  // Mermaid's base theme checks darkMode truthiness; coerce the JSON string to boolean.
+                  themeVariables.darkMode = themeVariables.darkMode === "true";
                   mermaid.initialize({
                     startOnLoad: false,
-                    theme: "\(theme)",
+                    theme: "base",
+                    themeVariables,
                     securityLevel: "strict",
                     fontFamily: "-apple-system, BlinkMacSystemFont, sans-serif"
                   });
@@ -238,6 +247,19 @@ private struct MermaidWebView: NSViewRepresentable {
                 renderError = nil
                 renderedHeight = height
             }
+        }
+
+        private func reloadKey(theme: SodaTheme, scheme: SchemeKind, source: String) -> String {
+            "\(theme.rawValue):\(scheme.rawValue):\(source)"
+        }
+
+        private func encodeJSONForScript<T: Encodable>(_ value: T, fallback: String) -> String {
+            (try? JSONEncoder().encode(value))
+                .flatMap { String(data: $0, encoding: .utf8) }
+                .map {
+                    $0.replacingOccurrences(of: "</", with: "<\\/")
+                        .replacingOccurrences(of: "<!--", with: "<\\!--")
+                } ?? fallback
         }
 
         private func locateMermaidScript() -> URL? {

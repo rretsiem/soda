@@ -14,11 +14,7 @@ mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
 
 cp "$BIN_PATH" "$APP_DIR/Contents/MacOS/Soda"
 
-for bundle in "$BUILD_DIR"/*.bundle; do
-    if [ -d "$bundle" ]; then
-        cp -R "$bundle" "$APP_DIR/Contents/Resources/"
-    fi
-done
+cp -R "$BUILD_DIR/Soda_SodaUI.bundle" "$APP_DIR/Contents/Resources/"
 
 cat > "$APP_DIR/Contents/Info.plist" <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>

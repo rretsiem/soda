@@ -2,13 +2,48 @@ import SodaCore
 import SodaUI
 import SwiftUI
 
-struct AppearancePopoverView: View {
-    @AppStorage(AppSettings.appearance) private var appearanceRaw: String = AppSettings.defaultAppearance.rawValue
-    @AppStorage(AppSettings.theme) private var themeRaw: String = AppSettings.defaultTheme.rawValue
-    @AppStorage(AppSettings.fontStyle) private var fontStyleRaw: String = AppSettings.defaultFontStyle.rawValue
+struct AppearancePane: View {
     @AppStorage(AppSettings.fontScale) private var fontScale: Double = FontScale.defaultValue
+    @AppStorage(AppSettings.readingWidth) private var readingWidthRaw: String = AppSettings.defaultReadingWidth.rawValue
 
-    @Environment(\.colorScheme) private var colorScheme
+    var body: some View {
+        Form {
+            Section("Appearance") {
+                AppearanceModePicker()
+            }
+
+            Section("Theme") {
+                ThemeSwatchGrid()
+            }
+
+            Section {
+                TypographyControls()
+            } header: {
+                HStack {
+                    Text("Typography")
+                    Spacer()
+                    Text("\(Int((fontScale * 100).rounded()))%")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Section("Reading Width") {
+                Picker("Reading Width", selection: $readingWidthRaw) {
+                    ForEach(ReadingWidth.allCases) { width in
+                        Text(width.label).tag(width.rawValue)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+struct AppearancePopoverView: View {
+    @AppStorage(AppSettings.fontScale) private var fontScale: Double = FontScale.defaultValue
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -16,33 +51,14 @@ struct AppearancePopoverView: View {
                 Text("Appearance")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
-
-                Picker("Appearance", selection: $appearanceRaw) {
-                    ForEach(SodaAppearance.allCases) { mode in
-                        Label(mode.label, systemImage: mode.systemImage)
-                            .tag(mode.rawValue)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
+                AppearanceModePicker()
             }
 
             VStack(alignment: .leading, spacing: 8) {
                 Text("Theme")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
-
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-                    ForEach(SodaTheme.allCases) { theme in
-                        ThemeSwatchButton(
-                            theme: theme,
-                            palette: theme.palette(for: effectiveScheme),
-                            isSelected: themeRaw == theme.rawValue
-                        ) {
-                            themeRaw = theme.rawValue
-                        }
-                    }
-                }
+                ThemeSwatchGrid()
             }
 
             VStack(alignment: .leading, spacing: 8) {
@@ -55,27 +71,70 @@ struct AppearancePopoverView: View {
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
-
-                HStack(spacing: 10) {
-                    Picker("Font", selection: $fontStyleRaw) {
-                        ForEach(SodaFontStyle.allCases) { style in
-                            Text(style.label).tag(style.rawValue)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .frame(width: 110)
-
-                    Slider(value: $fontScale, in: FontScale.range, step: FontScale.step)
-                }
+                TypographyControls()
             }
         }
         .padding(16)
         .frame(width: 280)
     }
+}
+
+private struct AppearanceModePicker: View {
+    @AppStorage(AppSettings.appearance) private var appearanceRaw: String = AppSettings.defaultAppearance.rawValue
+
+    var body: some View {
+        Picker("Appearance", selection: $appearanceRaw) {
+            ForEach(SodaAppearance.allCases) { mode in
+                Label(mode.label, systemImage: mode.systemImage)
+                    .tag(mode.rawValue)
+            }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+    }
+}
+
+private struct ThemeSwatchGrid: View {
+    @AppStorage(AppSettings.appearance) private var appearanceRaw: String = AppSettings.defaultAppearance.rawValue
+    @AppStorage(AppSettings.theme) private var themeRaw: String = AppSettings.defaultTheme.rawValue
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+            ForEach(SodaTheme.allCases) { theme in
+                ThemeSwatchButton(
+                    theme: theme,
+                    palette: theme.palette(for: effectiveScheme),
+                    isSelected: themeRaw == theme.rawValue
+                ) {
+                    themeRaw = theme.rawValue
+                }
+            }
+        }
+    }
 
     private var effectiveScheme: SchemeKind {
         SodaAppearance(rawValue: appearanceRaw)?.schemeKind ?? SchemeKind(colorScheme)
+    }
+}
+
+private struct TypographyControls: View {
+    @AppStorage(AppSettings.fontStyle) private var fontStyleRaw: String = AppSettings.defaultFontStyle.rawValue
+    @AppStorage(AppSettings.fontScale) private var fontScale: Double = FontScale.defaultValue
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Picker("Font", selection: $fontStyleRaw) {
+                ForEach(SodaFontStyle.allCases) { style in
+                    Text(style.label).tag(style.rawValue)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .frame(width: 110)
+
+            Slider(value: $fontScale, in: FontScale.range, step: FontScale.step)
+        }
     }
 }
 

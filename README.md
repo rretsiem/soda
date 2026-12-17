@@ -36,6 +36,18 @@ open -a dist/Soda.app README.md
 swift test
 ```
 
+## CLI
+
+```bash
+# Install the launcher onto your PATH (from the repo root)
+ln -sf "$PWD/scripts/soda" /usr/local/bin/soda
+
+# Open a file, a folder, or launch Soda
+soda README.md
+soda .
+soda
+```
+
 ## Keyboard Shortcuts
 
 | Shortcut | Action |

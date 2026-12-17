@@ -2,8 +2,14 @@ import SwiftUI
 
 struct SettingsView: View {
     var body: some View {
-        AppearancePopoverView()
-            .frame(width: 340)
-            .padding(8)
+        TabView {
+            Tab("Appearance", systemImage: "paintpalette") {
+                AppearancePane()
+            }
+            Tab("General", systemImage: "gearshape") {
+                GeneralPane()
+            }
+        }
+        .frame(width: 440)
     }
 }

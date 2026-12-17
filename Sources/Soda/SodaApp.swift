@@ -3,20 +3,18 @@ import SwiftUI
 
 @MainActor
 final class SodaAppDelegate: NSObject, NSApplicationDelegate {
-    private var pendingCLIURL: URL?
-
     override init() {
         super.init()
-        let args = Array(CommandLine.arguments.dropFirst())
-        if let path = args.first(where: { !$0.hasPrefix("-") }) {
-            let expanded = (path as NSString).expandingTildeInPath
-            pendingCLIURL = URL(fileURLWithPath: expanded).standardizedFileURL
+        let urls = CommandLine.arguments.dropFirst()
+            .filter { !$0.hasPrefix("-") }
+            .map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath) }
+        if !urls.isEmpty {
+            AppRouter.shared.open(urls)
         }
     }
 
-    func consumeInitialURL() -> URL? {
-        defer { pendingCLIURL = nil }
-        return pendingCLIURL
+    func application(_ application: NSApplication, open urls: [URL]) {
+        AppRouter.shared.open(urls)
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -35,10 +33,11 @@ struct SodaApp: App {
     @NSApplicationDelegateAdaptor(SodaAppDelegate.self) private var appDelegate
 
     var body: some Scene {
-        WindowGroup {
-            ContentView(initialURL: appDelegate.consumeInitialURL())
+        WindowGroup(for: URL.self) { $target in
+            ContentView(target: $target)
                 .frame(minWidth: 520, minHeight: 420)
         }
+        .restorationBehavior(.disabled)
         .windowStyle(.titleBar)
         .windowToolbarStyle(.unifiedCompact(showsTitle: true))
         .defaultSize(width: 860, height: 700)

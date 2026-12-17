@@ -30,7 +30,9 @@ struct ReadingPane: View {
 
     private var readerContext: ReaderContext {
         let query = model.find.query
-        let highlightColor = syntaxPalette.findHighlight.color
+        let activeMatch = model.find.activeMatch
+        let matchColor = syntaxPalette.findHighlight.color
+        let activeColor = syntaxPalette.warning.color.opacity(0.85)
         let session = model.session
         let onToggle: (@MainActor @Sendable (Int) -> Void)? = checkboxWriteBack
             ? { @MainActor @Sendable line in session.toggleCheckbox(atLine: line) }
@@ -45,8 +47,15 @@ struct ReadingPane: View {
             baseDirectory: session.baseDirectory,
             mermaidEnabled: true,
             onToggleCheckbox: onToggle,
-            highlight: { input, _ in
-                ReadingPane.highlightMatches(in: input, query: query, color: highlightColor)
+            highlight: { input, runID in
+                ReadingPane.highlightMatches(
+                    in: input,
+                    runID: runID,
+                    query: query,
+                    activeMatch: activeMatch,
+                    matchColor: matchColor,
+                    activeColor: activeColor
+                )
             }
         )
     }
@@ -93,25 +102,42 @@ struct ReadingPane: View {
                 }
                 model.scrollTarget = nil
             }
+            .onChange(of: model.find.query) { _, _ in
+                model.find.update(blocks: model.session.parsed.blocks)
+            }
+            .onChange(of: model.session.parsed) { _, parsed in
+                if !model.find.query.isEmpty || !model.find.matches.isEmpty {
+                    model.find.update(blocks: parsed.blocks)
+                }
+            }
+            .onChange(of: model.find.activeMatch) { _, match in
+                guard let match else { return }
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    proxy.scrollTo(match.blockID, anchor: .center)
+                }
+            }
         }
     }
 
     nonisolated private static func highlightMatches(
         in input: AttributedString,
+        runID: String,
         query: String,
-        color: Color
+        activeMatch: FindMatch?,
+        matchColor: Color,
+        activeColor: Color
     ) -> AttributedString {
         guard !query.isEmpty else { return input }
         var copy = input
-        let loweredQuery = query.lowercased()
-        let plain = String(copy.characters).lowercased()
-        var searchStart = plain.startIndex
-        while let matchRange = plain.range(of: loweredQuery, range: searchStart..<plain.endIndex) {
+        let plain = String(copy.characters)
+        let ranges = FindMatcher.ranges(in: plain, query: query)
+        guard !ranges.isEmpty else { return input }
+        for (ordinal, matchRange) in ranges.enumerated() {
             if let lower = AttributedString.Index(matchRange.lowerBound, within: copy),
                let upper = AttributedString.Index(matchRange.upperBound, within: copy) {
-                copy[lower..<upper].backgroundColor = color
+                let isActive = activeMatch?.runID == runID && activeMatch?.ordinalInRun == ordinal
+                copy[lower..<upper].backgroundColor = isActive ? activeColor : matchColor
             }
-            searchStart = matchRange.upperBound
         }
         return copy
     }

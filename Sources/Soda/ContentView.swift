@@ -7,10 +7,12 @@ struct ContentView: View {
 
     @AppStorage(AppSettings.appearance) private var appearanceRaw: String = AppSettings.defaultAppearance.rawValue
     @AppStorage(AppSettings.theme) private var themeRaw: String = AppSettings.defaultTheme.rawValue
+    @AppStorage(AppSettings.restoreLastFile) private var restoreLastFile: Bool = AppSettings.defaultRestoreLastFile
 
     @Environment(\.colorScheme) private var systemColorScheme
+    @Environment(\.openWindow) private var openWindow
 
-    let initialURL: URL?
+    @Binding var target: URL?
 
     private var appearance: SodaAppearance {
         SodaAppearance(rawValue: appearanceRaw) ?? AppSettings.defaultAppearance
@@ -35,7 +37,7 @@ struct ContentView: View {
         } detail: {
             VStack(spacing: 0) {
                 ReadingPane(model: model, theme: theme, scheme: scheme)
-                StatusBar()
+                StatusBar(model: model, palette: palette)
             }
             .background(palette.background.color)
             .overlay {
@@ -73,19 +75,42 @@ struct ContentView: View {
         }
         .preferredColorScheme(appearance.colorScheme)
         .onAppear {
-            if let initialURL {
-                model.open(initialURL)
+            if target == nil {
+                let isInitial = !AppRouter.shared.hasHandledInitialWindow
+                if let initial = AppRouter.shared.consumePendingForInitialWindow() {
+                    target = initial
+                } else if isInitial, restoreLastFile, let last = model.session.recentFiles.first {
+                    target = OpenTarget.canonical(last)
+                }
+            }
+            AppRouter.shared.register(openWindow: openWindow)
+        }
+        .onChange(of: target, initial: true) { _, newValue in
+            guard let newValue else { return }
+            let canonical = OpenTarget.canonical(newValue)
+            let current = model.session.currentFile.map(OpenTarget.canonical)
+            let root = model.session.rootFolder.map(OpenTarget.canonical)
+            if canonical != current && canonical != root {
+                model.open(canonical)
             }
         }
-        .onDisappear {
-            model.session.stopWatching()
+        .onChange(of: model.session.currentFile) { _, _ in
+            syncTargetFromSession()
         }
-        .onOpenURL { url in
-            model.open(url)
+        .onChange(of: model.session.rootFolder) { _, _ in
+            syncTargetFromSession()
         }
         .onDrop(of: [.fileURL], isTargeted: $model.isDropTargeted) { providers in
             model.handleDrop(providers: providers)
         }
         .focusedSceneValue(\.windowModel, model)
+    }
+
+    private func syncTargetFromSession() {
+        let desired = (model.session.currentFile ?? model.session.rootFolder).map(OpenTarget.canonical)
+        let current = target.map(OpenTarget.canonical)
+        if desired != current {
+            target = desired
+        }
     }
 }
